@@ -23,9 +23,9 @@ pub const RAD_TO_DEG : Double = 57.29577951308232
 
 pub fn asinh_d(Double) -> Double
 
-pub fn audit_nec(NecDeck, z0_ohm? : Double, max_poynting_err? : Double, max_residual? : Double, max_seg_lambda? : Double, max_radius_over_seg? : Double, min_efficiency? : Double) -> Result[NecAuditCertificate, NecError]
+pub fn audit_nec(NecDeck, z0_ohm? : Double, max_poynting_err? : Double, max_residual? : Double, max_symmetry? : Double, max_seg_lambda? : Double, max_radius_over_seg? : Double, min_efficiency? : Double) -> Result[NecAuditCertificate, NecError]
 
-pub fn audit_simulation(NecSimulationResult, max_poynting_err? : Double, max_residual? : Double, max_seg_lambda? : Double, max_radius_over_seg? : Double, min_efficiency? : Double) -> Result[NecAuditCertificate, NecError]
+pub fn audit_simulation(NecSimulationResult, max_poynting_err? : Double, max_residual? : Double, max_symmetry? : Double, max_seg_lambda? : Double, max_radius_over_seg? : Double, min_efficiency? : Double) -> Result[NecAuditCertificate, NecError]
 
 pub fn build_wire_mesh(NecDeck) -> Result[WireMesh, NecError]
 
@@ -69,15 +69,21 @@ pub fn export_touchstone_s1p(NecSimulationResult, z0_ohm? : Double) -> String
 
 pub fn export_touchstone_s2p(TwoPortNetworkResult) -> String
 
+pub fn export_touchstone_snp(MultiPortNetworkResult) -> String
+
 pub fn fixture_dipole_scaled_cm() -> NecDeck
 
 pub fn fixture_dipole_scaled_inches() -> NecDeck
+
+pub fn fixture_ground_plane_4radial() -> NecDeck
 
 pub fn fixture_halfwave_dipole() -> NecDeck
 
 pub fn fixture_loaded_copper_dipole() -> NecDeck
 
 pub fn fixture_phased_array_2el() -> NecDeck
+
+pub fn fixture_phased_array_3el() -> NecDeck
 
 pub fn fixture_quarterwave_monopole() -> NecDeck
 
@@ -113,9 +119,13 @@ pub fn simulate_nec(NecDeck, z0_ohm? : Double) -> Result[NecSimulationResult, Ne
 
 pub fn solve_complex_linear(Int32, Array[Complex], Array[Complex]) -> Result[Array[Complex], NecError]
 
+pub fn solve_multi_port_network(NecDeck, z0_ohm? : Double) -> Result[MultiPortNetworkResult, NecError]
+
 pub fn solve_nec_at_freq(NecDeck, Double, z0_ohm? : Double) -> Result[FrequencySolution, NecError]
 
 pub fn solve_two_port_network(NecDeck, z0_ohm? : Double) -> Result[TwoPortNetworkResult, NecError]
+
+pub fn synthesize_array_voltages(MultiPortPoint, Array[Complex]) -> Result[Array[Complex], NecError]
 
 pub fn vec3(Double, Double, Double) -> Vec3
 
@@ -147,6 +157,12 @@ pub(all) struct AuditCheckItem {
 pub(all) struct Complex {
   re : Double
   im : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct CylindricalSymmetryCard {
+  tag_increment : Int32
+  num_copies : Int32
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
@@ -213,6 +229,8 @@ pub(all) enum GeometryCard {
   Ga(ArcCard)
   Gh(HelixCard)
   Gm(TransformCard)
+  Gr(CylindricalSymmetryCard)
+  Gx(ReflectionCard)
   Gs(ScaleCard)
 }
 
@@ -220,6 +238,7 @@ pub(all) enum GeometryCard {
 pub(all) enum GroundEndFlag {
   FreeSpace
   PecGroundImage
+  PecGroundUnconnected
 }
 pub fn GroundEndFlag::code(Self) -> Int32
 
@@ -252,10 +271,39 @@ pub(all) struct LoadCard {
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) enum LoadKind {
+  ClearLoads
   SeriesRlc(Double, Double, Double)
   ParallelRlc(Double, Double, Double)
+  SeriesRlcPerMeter(Double, Double, Double)
+  ParallelRlcPerMeter(Double, Double, Double)
   ComplexImpedance(Double, Double)
   WireConductivity(Double)
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct MultiPortNetworkResult {
+  deck_title : String
+  canonical_sha256_hex : String
+  z0_ohm : Double
+  ports : Array[NetworkPort]
+  points : Array[MultiPortPoint]
+  max_z_reciprocity_err : Double
+  max_s_reciprocity_err : Double
+  is_passive : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct MultiPortPoint {
+  freq_mhz : Double
+  z0_ohm : Double
+  num_ports : Int32
+  y_matrix : Array[Complex]
+  z_matrix : Array[Complex]
+  s_matrix : Array[Complex]
+  z_reciprocity_err : Double
+  s_reciprocity_err : Double
+  max_passivity_col : Double
+  linear_residual_rel : Double
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
@@ -288,6 +336,7 @@ pub(all) struct NecDeck {
   frequency : FrequencyCard
   pattern : PatternCard?
 }
+pub fn NecDeck::connects_ground_images(Self) -> Bool
 pub fn NecDeck::has_pec_ground(Self) -> Bool
 pub fn NecDeck::title(Self) -> String
 
@@ -340,9 +389,17 @@ pub(all) struct NecSimulationResult {
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NetworkPort {
+  tag : Int32
+  segment_in_tag : Int32
+  global_segment : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct PatternCard {
   n_theta : Int32
   n_phi : Int32
+  xnda : Int32
   theta_start_deg : Double
   phi_start_deg : Double
   theta_step_deg : Double
@@ -377,6 +434,14 @@ pub(all) struct RadiationPattern {
   front_to_back_db : Double
   hpbw_e_deg : Double
   hpbw_h_deg : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ReflectionCard {
+  tag_increment : Int32
+  reflect_x : Bool
+  reflect_y : Bool
+  reflect_z : Bool
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
@@ -471,12 +536,14 @@ pub(all) struct WireCard {
   y2 : Double
   z2 : Double
   radius : Double
+  taper : WireTaperCard?
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireMesh {
   segments : Array[WireSegment]
   pec_ground : Bool
+  connect_ground_images : Bool
   bbox_min : Vec3
   bbox_max : Vec3
   total_wire_length_m : Double
@@ -493,6 +560,13 @@ pub(all) struct WireSegment {
   tangent : Vec3
   length_m : Double
   radius_m : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WireTaperCard {
+  length_ratio : Double
+  radius_start : Double
+  radius_end : Double
 }
 
 // Type aliases

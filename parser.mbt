@@ -243,9 +243,11 @@ fn parse_gw(line : Int32, fields : Array[String]) -> Result[WireCard, NecError] 
   if segments <= 0 {
     return Err(InvalidGeometry(line, "GW segments must be > 0"))
   }
-  if radius <= 0.0 {
+  if radius < 0.0 {
     return Err(
-      InvalidGeometry(line, "GW wire radius must be strictly positive (> 0)"),
+      InvalidGeometry(
+        line, "GW wire radius must be > 0 (or 0 when immediately followed by a GC taper card)",
+      ),
     )
   }
   let dx = x2 - x1
@@ -254,7 +256,59 @@ fn parse_gw(line : Int32, fields : Array[String]) -> Result[WireCard, NecError] 
   if dx * dx + dy * dy + dz * dz <= 0.0 {
     return Err(InvalidGeometry(line, "GW zero-length wire is invalid"))
   }
-  Ok({ tag, segments, x1, y1, z1, x2, y2, z2, radius, })
+  Ok({ tag, segments, x1, y1, z1, x2, y2, z2, radius, taper: None, })
+}
+
+///|
+fn parse_gc(
+  line : Int32,
+  fields : Array[String],
+) -> Result[WireTaperCard, NecError] {
+  let (rdel_idx, rad1_idx, rad2_idx) = if fields.length() >= 5 {
+    let i1 = match parse_int_field(line, "GC.i1", fields[0]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let i2 = match parse_int_field(line, "GC.i2", fields[1]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if i1 != 0 || i2 != 0 {
+      return Err(
+        InvalidGeometry(line, "GC reserved fields I1 and I2 must be 0"),
+      )
+    }
+    (2, 3, 4)
+  } else if fields.length() >= 3 {
+    (0, 1, 2)
+  } else {
+    return Err(InvalidFieldCount(line, "GC", 3, fields.length()))
+  }
+  let length_ratio = match
+    parse_double_field(line, "GC.rdel", fields[rdel_idx]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let radius_start = match
+    parse_double_field(line, "GC.rad1", fields[rad1_idx]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let radius_end = match parse_double_field(line, "GC.rad2", fields[rad2_idx]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if length_ratio <= 0.0 {
+    return Err(
+      InvalidGeometry(
+        line, "GC segment length ratio RDEL must be strictly positive",
+      ),
+    )
+  }
+  if radius_start <= 0.0 || radius_end <= 0.0 {
+    return Err(InvalidGeometry(line, "GC wire radii RAD1 and RAD2 must be > 0"))
+  }
+  Ok({ length_ratio, radius_start, radius_end, })
 }
 
 ///|
@@ -382,8 +436,8 @@ fn parse_gm(
   line : Int32,
   fields : Array[String],
 ) -> Result[TransformCard, NecError] {
-  if fields.length() < 8 {
-    return Err(InvalidFieldCount(line, "GM", 8, fields.length()))
+  if fields.length() < 2 {
+    return Err(InvalidFieldCount(line, "GM", 2, fields.length()))
   }
   let tag_increment = match
     parse_int_field(line, "GM.tag_increment", fields[0]) {
@@ -394,27 +448,27 @@ fn parse_gm(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let rot_x_deg = match parse_double_field(line, "GM.rot_x", fields[2]) {
+  let rot_x_deg = match parse_opt_double(line, "GM.rot_x", fields, 2, 0.0) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let rot_y_deg = match parse_double_field(line, "GM.rot_y", fields[3]) {
+  let rot_y_deg = match parse_opt_double(line, "GM.rot_y", fields, 3, 0.0) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let rot_z_deg = match parse_double_field(line, "GM.rot_z", fields[4]) {
+  let rot_z_deg = match parse_opt_double(line, "GM.rot_z", fields, 4, 0.0) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let dx = match parse_double_field(line, "GM.dx", fields[5]) {
+  let dx = match parse_opt_double(line, "GM.dx", fields, 5, 0.0) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let dy = match parse_double_field(line, "GM.dy", fields[6]) {
+  let dy = match parse_opt_double(line, "GM.dy", fields, 6, 0.0) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let dz = match parse_double_field(line, "GM.dz", fields[7]) {
+  let dz = match parse_opt_double(line, "GM.dz", fields, 7, 0.0) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -441,6 +495,83 @@ fn parse_gm(
     dy,
     dz,
     start_tag,
+  })
+}
+
+///|
+fn parse_gr(
+  line : Int32,
+  fields : Array[String],
+) -> Result[CylindricalSymmetryCard, NecError] {
+  if fields.length() < 2 {
+    return Err(InvalidFieldCount(line, "GR", 2, fields.length()))
+  }
+  let tag_increment = match
+    parse_int_field(line, "GR.tag_increment", fields[0]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let num_copies = match parse_int_field(line, "GR.num_copies", fields[1]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if tag_increment < 0 {
+    return Err(InvalidGeometry(line, "GR tag_increment must be >= 0"))
+  }
+  if num_copies < 2 {
+    return Err(InvalidGeometry(line, "GR num_copies must be >= 2"))
+  }
+  Ok({ tag_increment, num_copies, })
+}
+
+///|
+fn parse_gx(
+  line : Int32,
+  fields : Array[String],
+) -> Result[ReflectionCard, NecError] {
+  if fields.length() < 2 {
+    return Err(InvalidFieldCount(line, "GX", 2, fields.length()))
+  }
+  let tag_increment = match
+    parse_int_field(line, "GX.tag_increment", fields[0]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let code = match parse_int_field(line, "GX.code", fields[1]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if tag_increment < 0 {
+    return Err(InvalidGeometry(line, "GX tag_increment must be >= 0"))
+  }
+  if code < 0 || code > 111 {
+    return Err(
+      InvalidGeometry(
+        line, "GX reflection code must be a 3-digit 0/1 mask (e.g. 100, 010, 001, 110, 111)",
+      ),
+    )
+  }
+  let ix = code / 100
+  let iy = code / 10 % 10
+  let iz = code % 10
+  if (ix != 0 && ix != 1) || (iy != 0 && iy != 1) || (iz != 0 && iz != 1) {
+    return Err(
+      InvalidGeometry(
+        line,
+        "GX reflection digits must each be 0 or 1; got " + code.to_string(),
+      ),
+    )
+  }
+  if ix == 0 && iy == 0 && iz == 0 {
+    return Err(
+      InvalidGeometry(line, "GX requires at least one reflection plane enabled"),
+    )
+  }
+  Ok({
+    tag_increment,
+    reflect_x: ix == 1,
+    reflect_y: iy == 1,
+    reflect_z: iz == 1,
   })
 }
 
@@ -543,12 +674,18 @@ fn parse_ex(
 
 ///|
 fn parse_ld(line : Int32, fields : Array[String]) -> Result[LoadCard, NecError] {
-  if fields.length() < 5 {
-    return Err(InvalidFieldCount(line, "LD", 5, fields.length()))
+  if fields.length() < 1 {
+    return Err(InvalidFieldCount(line, "LD", 1, fields.length()))
   }
   let ld_type = match parse_int_field(line, "LD.type", fields[0]) {
     Ok(v) => v
     Err(e) => return Err(e)
+  }
+  if ld_type == -1 {
+    return Ok({ kind: ClearLoads, tag: 0, seg_start: 0, seg_end: 0, })
+  }
+  if fields.length() < 5 {
+    return Err(InvalidFieldCount(line, "LD", 5, fields.length()))
   }
   let tag = match parse_int_field(line, "LD.tag", fields[1]) {
     Ok(v) => v
@@ -569,7 +706,7 @@ fn parse_ld(line : Int32, fields : Array[String]) -> Result[LoadCard, NecError] 
     return Err(InvalidLoad(line, "LD seg_end must be >= seg_start"))
   }
   match ld_type {
-    0 => {
+    0 | 2 => {
       let r = match parse_double_field(line, "LD.R", fields[4]) {
         Ok(v) => v
         Err(e) => return Err(e)
@@ -584,12 +721,17 @@ fn parse_ld(line : Int32, fields : Array[String]) -> Result[LoadCard, NecError] 
       }
       if r < 0.0 || l < 0.0 || c < 0.0 {
         return Err(
-          InvalidLoad(line, "LD 0 series RLC parameters R, L, C must be >= 0"),
+          InvalidLoad(line, "LD series RLC parameters R, L, C must be >= 0"),
         )
       }
-      Ok({ kind: SeriesRlc(r, l, c), tag, seg_start, seg_end, })
+      let kind : LoadKind = if ld_type == 0 {
+        SeriesRlc(r, l, c)
+      } else {
+        SeriesRlcPerMeter(r, l, c)
+      }
+      Ok({ kind, tag, seg_start, seg_end, })
     }
-    1 => {
+    1 | 3 => {
       let r = match parse_double_field(line, "LD.R", fields[4]) {
         Ok(v) => v
         Err(e) => return Err(e)
@@ -604,17 +746,22 @@ fn parse_ld(line : Int32, fields : Array[String]) -> Result[LoadCard, NecError] 
       }
       if r < 0.0 || l < 0.0 || c < 0.0 {
         return Err(
-          InvalidLoad(line, "LD 1 parallel RLC parameters R, L, C must be >= 0"),
+          InvalidLoad(line, "LD parallel RLC parameters R, L, C must be >= 0"),
         )
       }
       if r == 0.0 && l == 0.0 && c == 0.0 {
         return Err(
           InvalidLoad(
-            line, "LD 1 parallel RLC requires at least one non-zero component",
+            line, "LD parallel RLC requires at least one non-zero component",
           ),
         )
       }
-      Ok({ kind: ParallelRlc(r, l, c), tag, seg_start, seg_end, })
+      let kind : LoadKind = if ld_type == 1 {
+        ParallelRlc(r, l, c)
+      } else {
+        ParallelRlcPerMeter(r, l, c)
+      }
+      Ok({ kind, tag, seg_start, seg_end, })
     }
     4 => {
       let r = match parse_double_field(line, "LD.R", fields[4]) {
@@ -650,7 +797,7 @@ fn parse_ld(line : Int32, fields : Array[String]) -> Result[LoadCard, NecError] 
           line,
           "unsupported LD type " +
           ld_type.to_string() +
-          " (supported: 0 series RLC, 1 parallel RLC, 4 complex Z, 5 wire conductivity)",
+          " (supported: -1 clear, 0/2 series RLC, 1/3 parallel RLC, 4 complex Z, 5 wire conductivity)",
         ),
       )
   }
@@ -667,6 +814,20 @@ fn parse_gn(
   let gtype = match parse_int_field(line, "GN.type", fields[0]) {
     Ok(v) => v
     Err(e) => return Err(e)
+  }
+  let nradl = match parse_opt_int(line, "GN.nradl", fields, 1, 0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if nradl != 0 {
+    return Err(
+      InvalidGround(
+        line,
+        "finite radial wire ground screen (GN NRADL=" +
+        nradl.to_string() +
+        ") is unsupported (fail-closed)",
+      ),
+    )
   }
   if gtype == -1 {
     Ok(FreeSpace)
@@ -786,10 +947,31 @@ fn parse_rp(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  // XNDA output format code (validated as integer)
-  match parse_int_field(line, "RP.xnda", fields[3]) {
-    Ok(_) => ()
+  let xnda = match parse_int_field(line, "RP.xnda", fields[3]) {
+    Ok(v) => v
     Err(e) => return Err(e)
+  }
+  if xnda < 0 || xnda > 9999 {
+    return Err(
+      InvalidPattern(
+        line,
+        "RP XNDA code must be a 4-digit NEC-2 code (0000..1212); got " +
+        xnda.to_string(),
+      ),
+    )
+  }
+  let dx = xnda / 1000
+  let dn = xnda / 100 % 10
+  let dd = xnda / 10 % 10
+  let da = xnda % 10
+  if dx > 1 || dn > 5 || dd > 1 || da > 2 {
+    return Err(
+      InvalidPattern(
+        line,
+        "RP XNDA digits out of NEC-2 range (X<=1, N<=5, D<=1, A<=2); got " +
+        xnda.to_string(),
+      ),
+    )
   }
   let theta_start_deg = match
     parse_double_field(line, "RP.theta_start", fields[4]) {
@@ -816,6 +998,7 @@ fn parse_rp(
   Ok({
     n_theta,
     n_phi,
+    xnda,
     theta_start_deg,
     phi_start_deg,
     theta_step_deg,
@@ -844,6 +1027,7 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
   let mut saw_gn = false
   let mut frequency : FrequencyCard? = None
   let mut pattern : PatternCard? = None
+  let mut pending_gc_line : Int32 = 0
 
   let mut idx = 0
   while idx < lines.length() {
@@ -892,6 +1076,14 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
       )
     }
 
+    if pending_gc_line > 0 && mnem != "GC" {
+      return Err(
+        InvalidGeometry(
+          pending_gc_line, "GW card with radius 0 must be immediately followed by a GC taper card",
+        ),
+      )
+    }
+
     if mnem == "CM" {
       if saw_comments_end || geometry_cards.length() > 0 || saw_ge {
         return Err(
@@ -918,9 +1110,35 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
       let fields = tokenize_fields(rest)
       if mnem == "GW" {
         match parse_gw(line_no, fields) {
-          Ok(card) => geometry_cards.push(Gw(card))
+          Ok(card) => {
+            if card.radius == 0.0 {
+              pending_gc_line = line_no
+            }
+            geometry_cards.push(Gw(card))
+          }
           Err(e) => return Err(e)
         }
+      } else if mnem == "GC" {
+        if pending_gc_line == 0 || geometry_cards.length() == 0 {
+          return Err(
+            InvalidCard(
+              line_no, "GC taper continuation card must immediately follow a GW card with radius 0",
+            ),
+          )
+        }
+        let gc = match parse_gc(line_no, fields) {
+          Ok(c) => c
+          Err(e) => return Err(e)
+        }
+        let last_idx = geometry_cards.length() - 1
+        match geometry_cards[last_idx] {
+          Gw(w) => geometry_cards[last_idx] = Gw({ ..w, taper: Some(gc), })
+          _ =>
+            return Err(
+              InvalidCard(line_no, "GC card must immediately follow GW"),
+            )
+        }
+        pending_gc_line = 0
       } else if mnem == "GA" {
         match parse_ga(line_no, fields) {
           Ok(card) => geometry_cards.push(Ga(card))
@@ -934,6 +1152,16 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
       } else if mnem == "GM" {
         match parse_gm(line_no, fields) {
           Ok(card) => geometry_cards.push(Gm(card))
+          Err(e) => return Err(e)
+        }
+      } else if mnem == "GR" {
+        match parse_gr(line_no, fields) {
+          Ok(card) => geometry_cards.push(Gr(card))
+          Err(e) => return Err(e)
+        }
+      } else if mnem == "GX" {
+        match parse_gx(line_no, fields) {
+          Ok(card) => geometry_cards.push(Gx(card))
           Err(e) => return Err(e)
         }
       } else if mnem == "GS" {
@@ -950,13 +1178,15 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
           ge_flag = FreeSpace
         } else if gp == 1 {
           ge_flag = PecGroundImage
+        } else if gp == -1 {
+          ge_flag = PecGroundUnconnected
         } else {
           return Err(
             InvalidGround(
               line_no,
               "unsupported GE ground flag " +
               gp.to_string() +
-              " (supported: 0 free space, 1 PEC ground image)",
+              " (supported: 0 free space, 1 PEC ground image, -1 PEC ground unconnected)",
             ),
           )
         }
@@ -1023,9 +1253,12 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
       } else if mnem == "EN" {
         saw_en = true
       } else if mnem == "GW" ||
+        mnem == "GC" ||
         mnem == "GA" ||
         mnem == "GH" ||
         mnem == "GM" ||
+        mnem == "GR" ||
+        mnem == "GX" ||
         mnem == "GS" ||
         mnem == "GE" {
         return Err(
@@ -1041,6 +1274,13 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
     idx = idx + 1
   }
 
+  if pending_gc_line > 0 {
+    return Err(
+      InvalidGeometry(
+        pending_gc_line, "GW card with radius 0 requires an immediately following GC taper card",
+      ),
+    )
+  }
   if !saw_ge {
     return Err(MissingGeometryEnd)
   }
@@ -1048,23 +1288,23 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
     return Err(MissingDeckEnd)
   }
 
-  // Reconcile GE and GN consistency: fail closed if GE 1 contradicts explicit GN -1
+  // Reconcile GE and GN consistency: fail closed if GE 1 / GE -1 contradicts explicit GN -1
   if saw_gn {
     match (ge_flag, ground) {
-      (PecGroundImage, FreeSpace) =>
+      (PecGroundImage | PecGroundUnconnected, FreeSpace) =>
         return Err(
           InvalidGround(
             lines.length(),
-            "conflicting ground specification: GE 1 (PEC ground) with GN -1 (free space)",
+            "conflicting ground specification: GE 1/-1 (PEC ground) with GN -1 (free space)",
           ),
         )
-      (PecGroundImage, PerfectGround) => ()
+      (PecGroundImage | PecGroundUnconnected, PerfectGround) => ()
       (FreeSpace, FreeSpace) => ()
       (FreeSpace, PerfectGround) => ()
     }
   } else {
     match ge_flag {
-      PecGroundImage => ground = PerfectGround
+      PecGroundImage | PecGroundUnconnected => ground = PerfectGround
       FreeSpace => ground = FreeSpace
     }
   }

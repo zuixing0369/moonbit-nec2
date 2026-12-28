@@ -1,0 +1,12 @@
+CM 4-Radial 45-deg Drooping Quarter-Wave Ground-Plane Antenna (GR 1 4, 37 segs)
+CM Verifies GR cylindrical symmetry, 5-way KCL wire junction, and natural ~50 ohm coax match
+CE
+GW 1 7 0 0 0 0.175 0 -0.175 0.001
+GR 1 4
+GW 5 9 0 0 0 0 0 0.239 0.001
+GE 0
+GN -1
+EX 0 5 1 0 1 0
+FR 0 5 0 0 279.792458 10
+RP 0 37 37 1000 0 0 5 10
+EN

@@ -19,6 +19,38 @@ let gl2_x : FixedArray[Double] = [0.21132486540518713, 0.7886751345948129]
 let gl2_w : FixedArray[Double] = [0.5, 0.5]
 
 ///|
+/// 8-point Gauss-Legendre quadrature nodes on `[0, 1]` for near-field static singular integrals.
+let gl8_x : FixedArray[Double] = [
+  0.019855071751231912, 0.10166676129318664, 0.2372337950418355, 0.40828267875217511,
+  0.59171732124782483, 0.7627662049581645, 0.89833323870681336, 0.98014492824876809,
+]
+
+///|
+/// 8-point Gauss-Legendre quadrature weights on `[0, 1]`.
+let gl8_w : FixedArray[Double] = [
+  0.050614268145188532, 0.11119051722668721, 0.15685332293894344, 0.18134189168918083,
+  0.18134189168918083, 0.15685332293894344, 0.11119051722668721, 0.050614268145188532,
+]
+
+///|
+/// 16-point Gauss-Legendre quadrature nodes on `[0, 1]` for unequal-length tapered/junction near-field static integrals.
+let gl16_x : FixedArray[Double] = [
+  0.0052995325041750307, 0.0277124884633837, 0.067184398806084122, 0.1222977958224985,
+  0.19106187779867811, 0.27099161117138632, 0.35919822461037054, 0.45249374508118129,
+  0.54750625491881877, 0.64080177538962946, 0.72900838882861363, 0.80893812220132189,
+  0.87770220417750155, 0.93281560119391593, 0.9722875115366163, 0.99470046749582497,
+]
+
+///|
+/// 16-point Gauss-Legendre quadrature weights on `[0, 1]`.
+let gl16_w : FixedArray[Double] = [
+  0.013576229705877088, 0.031126761969323728, 0.047579255841246303, 0.062314485627767036,
+  0.074797994408288354, 0.084578259697501323, 0.09130170752246182, 0.09472530522753432,
+  0.09472530522753432, 0.09130170752246182, 0.084578259697501323, 0.074797994408288354,
+  0.062314485627767036, 0.047579255841246303, 0.031126761969323728, 0.013576229705877088,
+]
+
+///|
 /// Single linear half-segment piece of a dual-mesh triangle basis function.
 priv struct BasisPiece {
   p0 : Vec3
@@ -78,7 +110,7 @@ fn build_basis_functions(mesh : WireMesh) -> Array[Array[BasisPiece]] {
     let h_self = 0.5 * seg.length_m
 
     // 1. Start half-segment: p1 -> midpoint
-    let on_gnd_start = mesh.pec_ground && seg.p1.z.abs() <= tol
+    let on_gnd_start = mesh.connect_ground_images && seg.p1.z.abs() <= tol
     if on_gnd_start {
       // Seamless continuation into mirror image across PEC plane z = 0:
       // combined real+image current is constant (f=1) with zero charge density (f'=0).
@@ -131,7 +163,7 @@ fn build_basis_functions(mesh : WireMesh) -> Array[Array[BasisPiece]] {
     }
 
     // 2. End half-segment: midpoint -> p2
-    let on_gnd_end = mesh.pec_ground && seg.p2.z.abs() <= tol
+    let on_gnd_end = mesh.connect_ground_images && seg.p2.z.abs() <= tol
     if on_gnd_end {
       pieces.push(make_piece(seg.midpoint, seg.p2, 1.0, 1.0, 0.0, seg.radius_m))
     } else {
@@ -304,10 +336,14 @@ fn eval_piece_pair(
       i = i + 1
     }
   } else {
+    // Decoupled static analytical 1/R singularity integral (GL8 for equal lengths,
+    // GL16 for unequal tapered/junction pieces) + symmetric GL4 x GL4 smooth dynamic kernel.
+    let use_gl16 = (l1 - l2).abs() > 1.0e-12 * (l1 + l2)
+    let static_n = if use_gl16 { 16 } else { 8 }
     let mut i = 0
-    while i < 4 {
-      let u = gl4_x[i]
-      let wu = gl4_w[i] * l1
+    while i < static_n {
+      let u = if use_gl16 { gl16_x[i] } else { gl8_x[i] }
+      let wu = (if use_gl16 { gl16_w[i] } else { gl8_w[i] }) * l1
       let r1x = pc1.p0.x + u * pc1.d.x
       let r1y = pc1.p0.y + u * pc1.d.y
       let r1z = pc1.p0.z + u * pc1.d.z
@@ -329,14 +365,23 @@ fn eval_piece_pair(
       let i1 = r1 - r0 + s_proj * i0
       let inner_g_static = pc2.f0 * i0 + dg2 / l2 * i1
 
-      let mut dyn_g_re = 0.0
-      let mut dyn_g_im = 0.0
-      let mut dyn_1_re = 0.0
-      let mut dyn_1_im = 0.0
-      let mut j = 0
-      while j < 4 {
-        let v = gl4_x[j]
-        let wv = gl4_w[j] * l2
+      vec_re = vec_re + wu * fv * tdot * inner_g_static
+      chg_re = chg_re + wu * fp_prod * i0
+      i = i + 1
+    }
+
+    let mut di = 0
+    while di < 4 {
+      let u = gl4_x[di]
+      let wu = gl4_w[di] * l1
+      let r1x = pc1.p0.x + u * pc1.d.x
+      let r1y = pc1.p0.y + u * pc1.d.y
+      let r1z = pc1.p0.z + u * pc1.d.z
+      let fv = pc1.f0 + u * df1
+      let mut dj = 0
+      while dj < 4 {
+        let v = gl4_x[dj]
+        let wv = gl4_w[dj] * l2
         let dx = r1x - (q0x + v * d2x)
         let dy = r1y - (q0y + v * d2y)
         let dz = r1z - (q0z + v * d2z)
@@ -345,21 +390,17 @@ fn eval_piece_pair(
         let inv_r = 1.0 / r
         let gd_re = (@math.cos(kr) - 1.0) * inv_r
         let gd_im = -@math.sin(kr) * inv_r
+        let w = wu * wv
         let gv = pc2.f0 + v * dg2
-        dyn_g_re = dyn_g_re + wv * gv * gd_re
-        dyn_g_im = dyn_g_im + wv * gv * gd_im
-        dyn_1_re = dyn_1_re + wv * gd_re
-        dyn_1_im = dyn_1_im + wv * gd_im
-        j = j + 1
+        let cv = w * fv * gv * tdot
+        let cc = w * fp_prod
+        vec_re = vec_re + cv * gd_re
+        vec_im = vec_im + cv * gd_im
+        chg_re = chg_re + cc * gd_re
+        chg_im = chg_im + cc * gd_im
+        dj = dj + 1
       }
-
-      let cv = wu * fv * tdot
-      let cc = wu * fp_prod
-      vec_re = vec_re + cv * (inner_g_static + dyn_g_re)
-      vec_im = vec_im + cv * dyn_g_im
-      chg_re = chg_re + cc * (i0 + dyn_1_re)
-      chg_im = chg_im + cc * dyn_1_im
-      i = i + 1
+      di = di + 1
     }
   }
 
@@ -378,6 +419,7 @@ fn eval_load_impedance(
 ) -> Result[Complex, NecError] {
   let omega = 2.0 * PI * freq_hz
   match kind {
+    ClearLoads => Ok(c_zero())
     SeriesRlc(r, l, c) => {
       let mut x = omega * l
       if c > 0.0 {
@@ -398,6 +440,29 @@ fn eval_load_impedance(
         )
       }
       Ok(c_div(c_one(), y))
+    }
+    SeriesRlcPerMeter(r_pm, l_pm, c_pm) => {
+      let mut x_pm = omega * l_pm
+      if c_pm > 0.0 {
+        x_pm = x_pm - 1.0 / (omega * c_pm)
+      }
+      Ok(c_scale(seg.length_m, c_new(r_pm, x_pm)))
+    }
+    ParallelRlcPerMeter(r_pm, l_pm, c_pm) => {
+      let g = if r_pm > 0.0 { 1.0 / r_pm } else { 0.0 }
+      let mut b = omega * c_pm
+      if l_pm > 0.0 {
+        b = b - 1.0 / (omega * l_pm)
+      }
+      let y_pm = c_new(g, b)
+      if c_abs(y_pm) <= 1.0e-30 {
+        return Err(
+          InvalidLoad(
+            0, "LD 3 distributed parallel RLC admittance is identically zero",
+          ),
+        )
+      }
+      Ok(c_scale(seg.length_m, c_div(c_one(), y_pm)))
     }
     ComplexImpedance(r, x) => Ok(c_new(r, x))
     WireConductivity(sigma) => {
@@ -447,17 +512,29 @@ fn assemble_mom_matrix(
 
   let z_load : Array[Complex] = Array::make(n, c_zero())
   for ld in deck.loads {
-    let target_indices = match
-      resolve_load_segments(mesh, ld.tag, ld.seg_start, ld.seg_end) {
-      Ok(arr) => arr
-      Err(e) => return Err(e)
-    }
-    for idx in target_indices {
-      let zl = match eval_load_impedance(ld.kind, mesh.segments[idx], freq_hz) {
-        Ok(z) => z
-        Err(e) => return Err(e)
+    match ld.kind {
+      ClearLoads => {
+        let mut ci = 0
+        while ci < n {
+          z_load[ci] = c_zero()
+          ci = ci + 1
+        }
       }
-      z_load[idx] = c_add(z_load[idx], zl)
+      _ => {
+        let target_indices = match
+          resolve_load_segments(mesh, ld.tag, ld.seg_start, ld.seg_end) {
+          Ok(arr) => arr
+          Err(e) => return Err(e)
+        }
+        for idx in target_indices {
+          let zl = match
+            eval_load_impedance(ld.kind, mesh.segments[idx], freq_hz) {
+            Ok(z) => z
+            Err(e) => return Err(e)
+          }
+          z_load[idx] = c_add(z_load[idx], zl)
+        }
+      }
     }
   }
 
@@ -466,24 +543,52 @@ fn assemble_mom_matrix(
   let mut m = 0
   while m < n {
     let bm = bases[m]
+    let sm = mesh.segments[m]
     let mut col = m
     while col < n {
       let bn = bases[col]
-      let mut sum = c_zero()
+      let sc = mesh.segments[col]
+      let mut sum_mn = c_zero()
       for pc1 in bm {
         for pc2 in bn {
-          sum = c_add(sum, eval_piece_pair(pc1, pc2, k, false))
+          sum_mn = c_add(sum_mn, eval_piece_pair(pc1, pc2, k, false))
           if mesh.pec_ground {
-            sum = c_add(sum, eval_piece_pair(pc1, pc2, k, true))
+            sum_mn = c_add(sum_mn, eval_piece_pair(pc1, pc2, k, true))
           }
         }
       }
       if m == col {
-        sum = c_add(sum, z_load[m])
+        sum_mn = c_add(sum_mn, z_load[m])
+        z_mat[m * n + col] = sum_mn
+      } else {
+        z_mat[m * n + col] = sum_mn
+        // Genuinely evaluate reverse entry Z[col, m] without copying whenever pieces may
+        // interact in the near-field singular zone (direct or PEC mirror), eliminating
+        // any self-consistent copy illusion in the Lorentz reciprocity symmetry check.
+        let near_thresh = 3.5 * (sm.length_m + sc.length_m)
+        let d_dir = v_dist(sm.midpoint, sc.midpoint)
+        let d_img = if mesh.pec_ground {
+          let img_mid = vec3(sc.midpoint.x, sc.midpoint.y, -sc.midpoint.z)
+          v_dist(sm.midpoint, img_mid)
+        } else {
+          d_dir
+        }
+        if d_dir < near_thresh || d_img < near_thresh {
+          let mut sum_nm = c_zero()
+          for pc2 in bn {
+            for pc1 in bm {
+              sum_nm = c_add(sum_nm, eval_piece_pair(pc2, pc1, k, false))
+              if mesh.pec_ground {
+                sum_nm = c_add(sum_nm, eval_piece_pair(pc2, pc1, k, true))
+              }
+            }
+          }
+          z_mat[col * n + m] = sum_nm
+        } else {
+          z_mat[col * n + m] = sum_mn
+        }
       }
-      z_mat[m * n + col] = sum
-      z_mat[col * n + m] = sum
-      let mag = c_abs(sum)
+      let mag = c_abs(sum_mn)
       if mag > max_z_abs {
         max_z_abs = mag
       }
@@ -911,4 +1016,257 @@ pub fn solve_two_port_network(
     max_s_reciprocity_err: max_s_recip,
     is_passive,
   })
+}
+
+///|
+/// Solve the general N-port mutual admittance `[Y]`, open-circuit mutual impedance `[Z] = [Y]^{-1}`,
+/// and Kurokawa scattering `[S] = ([Z] - Z0*I)([Z] + Z0*I)^{-1}` matrices across the deck's `FR` sweep
+/// for any NEC-2 antenna deck defining `M >= 1` distinct `EX 0` ports.
+pub fn solve_multi_port_network(
+  deck : NecDeck,
+  z0_ohm~ : Double = DEFAULT_Z0_OHM,
+) -> Result[MultiPortNetworkResult, NecError] {
+  if z0_ohm <= 0.0 || z0_ohm.is_nan() || z0_ohm.is_inf() {
+    return Err(InvalidParameter("z0_ohm must be strictly positive and finite"))
+  }
+  let m = deck.excitations.length()
+  if m == 0 {
+    return Err(NoExcitation)
+  }
+  let mesh = match build_wire_mesh(deck) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let ports : Array[NetworkPort] = []
+  let mut pi = 0
+  while pi < m {
+    let ex = deck.excitations[pi]
+    let g_idx = match resolve_segment_index(mesh, ex.tag, ex.segment) {
+      Ok(idx) => idx
+      Err(e) => return Err(e)
+    }
+    for prev in ports {
+      if prev.global_segment == g_idx {
+        return Err(
+          InvalidExcitation(
+            0, "multi-port network requires distinct excitation segments for all ports",
+          ),
+        )
+      }
+    }
+    ports.push({
+      tag: ex.tag,
+      segment_in_tag: ex.segment,
+      global_segment: g_idx,
+    })
+    pi = pi + 1
+  }
+
+  let n = mesh.segments.length()
+  let bases = build_basis_functions(mesh)
+  let freqs = deck.frequency.frequencies_mhz()
+  let z0c = c_new(z0_ohm, 0.0)
+  let points : Array[MultiPortPoint] = []
+  let mut max_z_recip = 0.0
+  let mut max_s_recip = 0.0
+  let mut is_passive = true
+
+  for freq_mhz in freqs {
+    let freq_hz = freq_mhz * 1.0e6
+    let (z_mat, _, _) = match assemble_mom_matrix(deck, mesh, bases, freq_hz) {
+      Ok(tup) => tup
+      Err(e) => return Err(e)
+    }
+    // 1. Assemble M x M short-circuit admittance matrix [Y]: column j is currents under V_j = 1
+    let y_mat : Array[Complex] = Array::make(m * m, c_zero())
+    let mut worst_res = 0.0
+    let mut pj = 0
+    while pj < m {
+      let rhs : Array[Complex] = Array::make(n, c_zero())
+      rhs[ports[pj].global_segment] = c_one()
+      let cur_j = match solve_complex_linear(n, z_mat, rhs) {
+        Ok(sol) => sol
+        Err(e) => return Err(e)
+      }
+      let res_j = complex_residual_rel(n, z_mat, cur_j, rhs)
+      if res_j > worst_res {
+        worst_res = res_j
+      }
+      let mut ri = 0
+      while ri < m {
+        y_mat[ri * m + pj] = cur_j[ports[ri].global_segment]
+        ri = ri + 1
+      }
+      pj = pj + 1
+    }
+
+    // 2. Invert [Y] -> open-circuit mutual impedance matrix [Z] = [Y]^{-1}
+    let z_port : Array[Complex] = Array::make(m * m, c_zero())
+    let mut cj = 0
+    while cj < m {
+      let ej : Array[Complex] = Array::make(m, c_zero())
+      ej[cj] = c_one()
+      let z_col = match solve_complex_linear(m, y_mat, ej) {
+        Ok(col_v) => col_v
+        Err(e) => return Err(e)
+      }
+      let mut ri = 0
+      while ri < m {
+        z_port[ri * m + cj] = z_col[ri]
+        ri = ri + 1
+      }
+      cj = cj + 1
+    }
+
+    // 3. Scattering matrix [S] = ([Z] + Z0*I)^{-1} ([Z] - Z0*I) = ([Z] - Z0*I)([Z] + Z0*I)^{-1}
+    let zp_plus : Array[Complex] = Array::make(m * m, c_zero())
+    let zp_minus : Array[Complex] = Array::make(m * m, c_zero())
+    let mut ri = 0
+    while ri < m {
+      let mut ci = 0
+      while ci < m {
+        let zval = z_port[ri * m + ci]
+        if ri == ci {
+          zp_plus[ri * m + ci] = c_add(zval, z0c)
+          zp_minus[ri * m + ci] = c_sub(zval, z0c)
+        } else {
+          zp_plus[ri * m + ci] = zval
+          zp_minus[ri * m + ci] = zval
+        }
+        ci = ci + 1
+      }
+      ri = ri + 1
+    }
+    let s_port : Array[Complex] = Array::make(m * m, c_zero())
+    let mut sj = 0
+    while sj < m {
+      let rhs_s : Array[Complex] = Array::make(m, c_zero())
+      let mut r = 0
+      while r < m {
+        rhs_s[r] = zp_minus[r * m + sj]
+        r = r + 1
+      }
+      let s_col = match solve_complex_linear(m, zp_plus, rhs_s) {
+        Ok(col_v) => col_v
+        Err(e) => return Err(e)
+      }
+      let mut r2 = 0
+      while r2 < m {
+        s_port[r2 * m + sj] = s_col[r2]
+        r2 = r2 + 1
+      }
+      sj = sj + 1
+    }
+
+    // 4. Exact M x M Lorentz reciprocity and column passivity checks
+    let mut max_diag = 0.0
+    let mut d = 0
+    while d < m {
+      let mag = c_abs(z_port[d * m + d])
+      if mag > max_diag {
+        max_diag = mag
+      }
+      d = d + 1
+    }
+    let mut z_recip = 0.0
+    let mut s_recip = 0.0
+    let mut a = 0
+    while a < m {
+      let mut b = a + 1
+      while b < m {
+        let dz = c_abs(c_sub(z_port[a * m + b], z_port[b * m + a]))
+        let rel_z = if max_diag > 1.0e-30 { dz / max_diag } else { dz }
+        if rel_z > z_recip {
+          z_recip = rel_z
+        }
+        let ds = c_abs(c_sub(s_port[a * m + b], s_port[b * m + a]))
+        if ds > s_recip {
+          s_recip = ds
+        }
+        b = b + 1
+      }
+      a = a + 1
+    }
+    let mut max_col_power = 0.0
+    let mut col = 0
+    while col < m {
+      let mut col_sum = 0.0
+      let mut row = 0
+      while row < m {
+        col_sum = col_sum + c_abs2(s_port[row * m + col])
+        row = row + 1
+      }
+      if col_sum > max_col_power {
+        max_col_power = col_sum
+      }
+      col = col + 1
+    }
+
+    if z_recip > max_z_recip {
+      max_z_recip = z_recip
+    }
+    if s_recip > max_s_recip {
+      max_s_recip = s_recip
+    }
+    if max_col_power > 1.0001 {
+      is_passive = false
+    }
+
+    points.push({
+      freq_mhz,
+      z0_ohm,
+      num_ports: m,
+      y_matrix: y_mat,
+      z_matrix: z_port,
+      s_matrix: s_port,
+      z_reciprocity_err: z_recip,
+      s_reciprocity_err: s_recip,
+      max_passivity_col: max_col_power,
+      linear_residual_rel: worst_res,
+    })
+  }
+
+  let canonical = serialize_nec(deck)
+  Ok({
+    deck_title: deck.title(),
+    canonical_sha256_hex: sha256_string_hex(canonical),
+    z0_ohm,
+    ports,
+    points,
+    max_z_reciprocity_err: max_z_recip,
+    max_s_reciprocity_err: max_s_recip,
+    is_passive,
+  })
+}
+
+///|
+/// Synthesize mutual-coupling-compensated feed voltages `[V] = [Z] * [I_target]`
+/// for phased-array beamforming from a solved `MultiPortPoint`.
+pub fn synthesize_array_voltages(
+  point : MultiPortPoint,
+  target_currents : Array[Complex],
+) -> Result[Array[Complex], NecError] {
+  let m = point.num_ports
+  if m <= 0 || target_currents.length() != m || point.z_matrix.length() != m * m {
+    return Err(
+      InvalidParameter(
+        "target_currents length must match MultiPortPoint.num_ports (" +
+        m.to_string() +
+        ")",
+      ),
+    )
+  }
+  let voltages : Array[Complex] = []
+  let mut r = 0
+  while r < m {
+    let mut acc = c_zero()
+    let mut c = 0
+    while c < m {
+      acc = c_add(acc, c_mul(point.z_matrix[r * m + c], target_currents[c]))
+      c = c + 1
+    }
+    voltages.push(acc)
+    r = r + 1
+  }
+  Ok(voltages)
 }

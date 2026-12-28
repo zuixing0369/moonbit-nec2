@@ -74,11 +74,41 @@ fn main {
       return
     }
   }
+  let gp_sol = match
+    @nec2.solve_nec_at_freq(@nec2.fixture_ground_plane_4radial(), 299.792458) {
+    Ok(s) => s
+    Err(e) => {
+      println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
+      return
+    }
+  }
+  let multi_port = match
+    @nec2.solve_multi_port_network(@nec2.fixture_phased_array_3el()) {
+    Ok(n) => n
+    Err(e) => {
+      println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
+      return
+    }
+  }
+  let mp_mid = multi_port.points[multi_port.points.length() / 2]
+  let synth_v = match
+    @nec2.synthesize_array_voltages(mp_mid, [
+      @nec2.c_new(1.0, 0.0),
+      @nec2.c_new(0.0, -1.0),
+      @nec2.c_new(-1.0, 0.0),
+    ]) {
+    Ok(v) => v
+    Err(e) => {
+      println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
+      return
+    }
+  }
 
   let yagi_center = yagi_sim.solutions[yagi_sim.solutions.length() / 2]
   let tp_mid = two_port.points[two_port.points.length() / 2]
   let s1p = @nec2.export_touchstone_s1p(yagi_sim)
   let s2p = @nec2.export_touchstone_s2p(two_port)
+  let s3p = @nec2.export_touchstone_snp(multi_port)
   let polar_svg = @nec2.render_polar_pattern_svg(yagi_sim)
   let smith_svg = @nec2.render_smith_chart_svg(yagi_sim)
   let vswr_svg = @nec2.render_vswr_sweep_svg(yagi_sim)
@@ -111,8 +141,15 @@ fn main {
     "two_port_s21_db": ToJson::to_json(tp_mid.s21_db),
     "two_port_recip_err": ToJson::to_json(two_port.max_z_reciprocity_err),
     "two_port_passive": ToJson::to_json(two_port.is_passive),
+    "gp_r_in_ohm": ToJson::to_json(gp_sol.primary_feed.r_in_ohm),
+    "gp_vswr": ToJson::to_json(gp_sol.primary_feed.vswr),
+    "three_port_ports": ToJson::to_json(mp_mid.num_ports),
+    "three_port_recip_err": ToJson::to_json(multi_port.max_z_reciprocity_err),
+    "three_port_passive": ToJson::to_json(multi_port.is_passive),
+    "synth_v_count": ToJson::to_json(synth_v.length()),
     "s1p_len": ToJson::to_json(s1p.length()),
     "s2p_len": ToJson::to_json(s2p.length()),
+    "s3p_len": ToJson::to_json(s3p.length()),
     "polar_svg_len": ToJson::to_json(polar_svg.length()),
     "smith_svg_len": ToJson::to_json(smith_svg.length()),
     "vswr_svg_len": ToJson::to_json(vswr_svg.length()),

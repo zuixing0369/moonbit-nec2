@@ -47,6 +47,8 @@ REQUIRED = (
     "examples/dipole_scaled_cm.nec",
     "examples/dipole_scaled_inches.nec",
     "examples/phased_array_2el.nec",
+    "examples/ground_plane_4radial.nec",
+    "examples/phased_array_3el.nec",
 )
 
 FORBIDDEN_DIRECTORIES = {

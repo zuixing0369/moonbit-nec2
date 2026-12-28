@@ -60,7 +60,9 @@ test "2-element coupled dipole mutual impedance Z12, Lorentz reciprocity, symmet
   assert_true(mid.z12.re > 35.0 && mid.z12.re < 48.0)
   assert_true(mid.z12.im < -20.0 && mid.z12.im > -36.0)
   // Geometric symmetry of identical parallel elements: Z11 == Z22 and S11 == S22
-  assert_true(@nec2.c_abs(@nec2.c_sub(mid.z11, mid.z22)) < 1.0e-12)
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(mid.z11, mid.z22)) / @nec2.c_abs(mid.z11) < 1.0e-12,
+  )
   assert_true(@nec2.c_abs(@nec2.c_sub(mid.s11, mid.s22)) < 1.0e-12)
   // Radiating array must be strictly passive (|S11|^2 + |S21|^2 < 1)
   assert_true(mid.passivity_col1 > 0.0 && mid.passivity_col1 < 0.9)
@@ -386,4 +388,96 @@ test "anti-illusion coarse under-discretized mesh (delta_l > lambda/6) fails aud
   assert_eq(cert.certified, false)
   assert_true(cert.failed_checks.contains("thin_wire_segment_lambda"))
   assert_true(cert.max_seg_over_lambda > 0.2)
+}
+
+///|
+test "anti-illusion tamper detection: forged feedpoint p_in_w or current loss mismatch fails audit" {
+  let sim = @nec2.simulate_nec(@nec2.fixture_halfwave_dipole()).unwrap()
+  let s0 = sim.solutions[0]
+  // Tamper feedpoint p_in_w while leaving sol.p_in_w / p_rad_w untouched -> must be caught!
+  let bad_fp : @nec2.FeedpointMetrics = {
+    ..s0.feedpoints[0],
+    p_in_w: s0.feedpoints[0].p_in_w * 0.5,
+  }
+  let tampered_sol : @nec2.FrequencySolution = { ..s0, feedpoints: [bad_fp], }
+  let tampered_sim : @nec2.NecSimulationResult = {
+    ..sim,
+    solutions: [tampered_sol],
+  }
+  let cert = @nec2.audit_simulation(tampered_sim).unwrap()
+  assert_eq(cert.certified, false)
+  assert_true(cert.failed_checks.contains("poynting_power_conservation"))
+}
+
+///|
+test "general 3-port solve_multi_port_network, synthesize_array_voltages, and Touchstone .s3p export" {
+  let arr3 = @nec2.fixture_phased_array_3el()
+  let net3 = @nec2.solve_multi_port_network(arr3, z0_ohm=50.0).unwrap()
+  assert_eq(net3.ports.length(), 3)
+  assert_eq(net3.points.length(), 3)
+  assert_true(net3.is_passive)
+  assert_true(net3.max_z_reciprocity_err < 1.0e-12)
+  assert_true(net3.max_s_reciprocity_err < 1.0e-12)
+
+  let mid = net3.points[1]
+  // Symmetric linear array: Z11 == Z33 and Z12 == Z23 and Z13 == Z31
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(mid.z_matrix[0], mid.z_matrix[8])) < 1.0e-11,
+  )
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(mid.z_matrix[1], mid.z_matrix[5])) < 1.0e-11,
+  )
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(mid.z_matrix[2], mid.z_matrix[6])) < 1.0e-11,
+  )
+  // Synthesize mutual-coupling-compensated progressive quadrature currents I = [1, -j, -1]
+  let target_i = [
+    @nec2.c_new(1.0, 0.0),
+    @nec2.c_new(0.0, -1.0),
+    @nec2.c_new(-1.0, 0.0),
+  ]
+  let volts = @nec2.synthesize_array_voltages(mid, target_i).unwrap()
+  assert_eq(volts.length(), 3)
+  let comp_deck : @nec2.NecDeck = {
+    ..arr3,
+    excitations: [
+      { tag: 1, segment: 7, voltage_re: volts[0].re, voltage_im: volts[0].im, },
+      { tag: 2, segment: 7, voltage_re: volts[1].re, voltage_im: volts[1].im, },
+      { tag: 3, segment: 7, voltage_re: volts[2].re, voltage_im: volts[2].im, },
+    ],
+  }
+  let comp_sol = @nec2.solve_nec_at_freq(comp_deck, 299.792458).unwrap()
+  // Solved port currents must match target_i = [1, -j, -1] to machine precision (< 1e-12)!
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(comp_sol.feedpoints[0].current, target_i[0])) <
+    1.0e-12,
+  )
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(comp_sol.feedpoints[1].current, target_i[1])) <
+    1.0e-12,
+  )
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(comp_sol.feedpoints[2].current, target_i[2])) <
+    1.0e-12,
+  )
+  assert_true(comp_sol.pattern.max_directivity_dbi > 6.5)
+  assert_true(comp_sol.poynting_rel_error < 1.0e-4)
+
+  // Verify Touchstone 1.0 .s3p format
+  let s3p = @nec2.export_touchstone_snp(net3)
+  assert_true(s3p.contains("! Touchstone 1.0 S3P"))
+  assert_true(s3p.contains("# MHZ S RI R 50"))
+  assert_true(s3p.contains("299.792458"))
+
+  // Verify 2-port parity between solve_two_port_network and solve_multi_port_network (< 1e-13 rel)
+  let arr2 = @nec2.fixture_phased_array_2el()
+  let tp2 = @nec2.solve_two_port_network(arr2, z0_ohm=50.0).unwrap()
+  let mp2 = @nec2.solve_multi_port_network(arr2, z0_ohm=50.0).unwrap()
+  let p2a = tp2.points[2]
+  let p2b = mp2.points[2]
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(p2a.z12, p2b.z_matrix[1])) / @nec2.c_abs(p2a.z12) <
+    1.0e-13,
+  )
+  assert_true(@nec2.c_abs(@nec2.c_sub(p2a.s21, p2b.s_matrix[2])) < 1.0e-13)
 }

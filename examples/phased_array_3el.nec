@@ -1,0 +1,13 @@
+CM 3-Element Coupled Linear Phased Dipole Array (GM replication, d=0.25m, 3 ports)
+CM Verifies 3x3 mutual impedance [Z], scattering [S], Lorentz reciprocity, and Touchstone .s3p export
+CE
+GW 1 13 -0.25 0 -0.239 -0.25 0 0.239 0.001
+GM 1 2 0 0 0 0.25 0 0 1
+GE 0
+GN -1
+EX 0 1 7 0 1 0
+EX 0 2 7 0 0 -1
+EX 0 3 7 0 -1 0
+FR 0 3 0 0 289.792458 10
+RP 0 37 37 1000 0 0 5 10
+EN

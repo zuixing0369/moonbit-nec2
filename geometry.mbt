@@ -80,18 +80,53 @@ fn expand_gw(w : WireCard, out : Array[RawSegment]) -> Unit {
   let p_end = vec3(w.x2, w.y2, w.z2)
   let delta = v_sub(p_end, p_start)
   let n_f = w.segments.to_double()
-  let mut i = 0
-  while i < w.segments {
-    let t0 = i.to_double() / n_f
-    let t1 = (i + 1).to_double() / n_f
-    out.push({
-      tag: w.tag,
-      seg_in_tag: i + 1,
-      p1: v_add(p_start, v_scale(t0, delta)),
-      p2: v_add(p_start, v_scale(t1, delta)),
-      radius: w.radius,
-    })
-    i = i + 1
+  match w.taper {
+    None => {
+      let mut i = 0
+      while i < w.segments {
+        let t0 = i.to_double() / n_f
+        let t1 = (i + 1).to_double() / n_f
+        out.push({
+          tag: w.tag,
+          seg_in_tag: i + 1,
+          p1: v_add(p_start, v_scale(t0, delta)),
+          p2: v_add(p_start, v_scale(t1, delta)),
+          radius: w.radius,
+        })
+        i = i + 1
+      }
+    }
+    Some(tc) => {
+      let rdel = tc.length_ratio
+      let s1_frac = if (rdel - 1.0).abs() <= 1.0e-12 {
+        1.0 / n_f
+      } else {
+        (1.0 - rdel) / (1.0 - @math.pow(rdel, n_f))
+      }
+      let rad_ratio = if w.segments <= 1 {
+        1.0
+      } else {
+        @math.pow(tc.radius_end / tc.radius_start, 1.0 / (n_f - 1.0))
+      }
+      let mut t_cur = 0.0
+      let mut step = s1_frac
+      let mut rad = tc.radius_start
+      let mut i = 0
+      while i < w.segments {
+        let t_next = if i + 1 == w.segments { 1.0 } else { t_cur + step }
+        out.push({
+          tag: w.tag,
+          seg_in_tag: i + 1,
+          p1: v_add(p_start, v_scale(t_cur, delta)),
+          p2: v_add(p_start, v_scale(t_next, delta)),
+          radius: rad,
+        })
+        t_cur = t_next
+        step = step * rdel
+        rad = rad * rad_ratio
+        i = i + 1
+      }
+    }
   }
 }
 
@@ -211,6 +246,100 @@ fn apply_gm(m : TransformCard, segs : Array[RawSegment]) -> Unit {
 }
 
 ///|
+fn apply_gr(g : CylindricalSymmetryCard, segs : Array[RawSegment]) -> Unit {
+  let orig_len = segs.length()
+  let d_ang = 2.0 * PI / g.num_copies.to_double()
+  let mut copy = 1
+  while copy < g.num_copies {
+    let ang = copy.to_double() * d_ang
+    let ca = @math.cos(ang)
+    let sa = @math.sin(ang)
+    let tag_off = copy * g.tag_increment
+    let mut i = 0
+    while i < orig_len {
+      let s = segs[i]
+      let new_tag = if s.tag > 0 { s.tag + tag_off } else { 0 }
+      let np1 = vec3(
+        ca * s.p1.x - sa * s.p1.y,
+        sa * s.p1.x + ca * s.p1.y,
+        s.p1.z,
+      )
+      let np2 = vec3(
+        ca * s.p2.x - sa * s.p2.y,
+        sa * s.p2.x + ca * s.p2.y,
+        s.p2.z,
+      )
+      segs.push({
+        tag: new_tag,
+        seg_in_tag: s.seg_in_tag,
+        p1: np1,
+        p2: np2,
+        radius: s.radius,
+      })
+      i = i + 1
+    }
+    copy = copy + 1
+  }
+}
+
+///|
+fn apply_gx(g : ReflectionCard, segs : Array[RawSegment]) -> Unit {
+  // NEC-2 UCID-18834 reflection order: Z plane (XY), then Y plane (XZ), then X plane (YZ),
+  // doubling tag_increment after each reflection pass to keep reflected tags unique.
+  let mut inc = g.tag_increment
+  if g.reflect_z {
+    let n0 = segs.length()
+    let mut i = 0
+    while i < n0 {
+      let s = segs[i]
+      let new_tag = if s.tag > 0 { s.tag + inc } else { 0 }
+      segs.push({
+        tag: new_tag,
+        seg_in_tag: s.seg_in_tag,
+        p1: vec3(s.p1.x, s.p1.y, -s.p1.z),
+        p2: vec3(s.p2.x, s.p2.y, -s.p2.z),
+        radius: s.radius,
+      })
+      i = i + 1
+    }
+    inc = inc * 2
+  }
+  if g.reflect_y {
+    let n0 = segs.length()
+    let mut i = 0
+    while i < n0 {
+      let s = segs[i]
+      let new_tag = if s.tag > 0 { s.tag + inc } else { 0 }
+      segs.push({
+        tag: new_tag,
+        seg_in_tag: s.seg_in_tag,
+        p1: vec3(s.p1.x, -s.p1.y, s.p1.z),
+        p2: vec3(s.p2.x, -s.p2.y, s.p2.z),
+        radius: s.radius,
+      })
+      i = i + 1
+    }
+    inc = inc * 2
+  }
+  if g.reflect_x {
+    let n0 = segs.length()
+    let mut i = 0
+    while i < n0 {
+      let s = segs[i]
+      let new_tag = if s.tag > 0 { s.tag + inc } else { 0 }
+      segs.push({
+        tag: new_tag,
+        seg_in_tag: s.seg_in_tag,
+        p1: vec3(-s.p1.x, s.p1.y, s.p1.z),
+        p2: vec3(-s.p2.x, s.p2.y, s.p2.z),
+        radius: s.radius,
+      })
+      i = i + 1
+    }
+  }
+}
+
+///|
 fn apply_gs(factor : Double, segs : Array[RawSegment]) -> Unit {
   let mut i = 0
   while i < segs.length() {
@@ -227,9 +356,9 @@ fn apply_gs(factor : Double, segs : Array[RawSegment]) -> Unit {
 }
 
 ///|
-/// Expand all NEC-2 geometry cards (`GW`, `GA`, `GH`, `GM`, `GS`) into a validated 3D `WireMesh`.
+/// Expand all NEC-2 geometry cards (`GW`+`GC`, `GA`, `GH`, `GM`, `GR`, `GX`, `GS`) into a validated 3D `WireMesh`.
 /// Enforces positive segment lengths, thin-wire radius validity (`0 < a < length`),
-/// and `z >= 0` clearance when a PEC ground plane (`GE 1` / `GN 1`) is active.
+/// and `z >= 0` clearance when a PEC ground plane (`GE 1` / `GE -1` / `GN 1`) is active.
 pub fn build_wire_mesh(deck : NecDeck) -> Result[WireMesh, NecError] {
   let raw : Array[RawSegment] = []
   for card in deck.geometry_cards {
@@ -238,6 +367,8 @@ pub fn build_wire_mesh(deck : NecDeck) -> Result[WireMesh, NecError] {
       Ga(a) => expand_ga(a, raw)
       Gh(h) => expand_gh(h, raw)
       Gm(m) => apply_gm(m, raw)
+      Gr(g) => apply_gr(g, raw)
+      Gx(x) => apply_gx(x, raw)
       Gs(s) => apply_gs(s.factor, raw)
     }
   }
@@ -246,6 +377,7 @@ pub fn build_wire_mesh(deck : NecDeck) -> Result[WireMesh, NecError] {
   }
 
   let pec_ground = deck.has_pec_ground()
+  let connect_ground_images = deck.connects_ground_images()
   let segments : Array[WireSegment] = []
   let mut min_x = raw[0].p1.x
   let mut min_y = raw[0].p1.y
@@ -333,6 +465,7 @@ pub fn build_wire_mesh(deck : NecDeck) -> Result[WireMesh, NecError] {
   Ok({
     segments,
     pec_ground,
+    connect_ground_images,
     bbox_min: vec3(min_x, min_y, min_z),
     bbox_max: vec3(max_x, max_y, max_z),
     total_wire_length_m: total_len,

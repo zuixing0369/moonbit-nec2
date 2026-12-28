@@ -17,6 +17,7 @@ pub fn fixture_halfwave_dipole() -> NecDeck {
         y2: 0.0,
         z2: 0.239,
         radius: 0.001,
+        taper: None,
       }),
     ],
     ge_flag: FreeSpace,
@@ -27,6 +28,7 @@ pub fn fixture_halfwave_dipole() -> NecDeck {
     pattern: Some({
       n_theta: 37,
       n_phi: 37,
+      xnda: 1000,
       theta_start_deg: 0.0,
       phi_start_deg: 0.0,
       theta_step_deg: 5.0,
@@ -55,6 +57,7 @@ pub fn fixture_quarterwave_monopole() -> NecDeck {
         y2: 0.0,
         z2: 0.239,
         radius: 0.001,
+        taper: None,
       }),
     ],
     ge_flag: PecGroundImage,
@@ -65,6 +68,7 @@ pub fn fixture_quarterwave_monopole() -> NecDeck {
     pattern: Some({
       n_theta: 19,
       n_phi: 37,
+      xnda: 1000,
       theta_start_deg: 0.0,
       phi_start_deg: 0.0,
       theta_step_deg: 5.0,
@@ -92,6 +96,7 @@ pub fn fixture_yagi_3el() -> NecDeck {
         y2: 0.2475,
         z2: 0.0,
         radius: 0.003,
+        taper: None,
       }),
       Gw({
         tag: 2,
@@ -103,6 +108,7 @@ pub fn fixture_yagi_3el() -> NecDeck {
         y2: 0.2365,
         z2: 0.0,
         radius: 0.003,
+        taper: None,
       }),
       Gw({
         tag: 3,
@@ -114,6 +120,7 @@ pub fn fixture_yagi_3el() -> NecDeck {
         y2: 0.22,
         z2: 0.0,
         radius: 0.003,
+        taper: None,
       }),
     ],
     ge_flag: FreeSpace,
@@ -124,6 +131,7 @@ pub fn fixture_yagi_3el() -> NecDeck {
     pattern: Some({
       n_theta: 37,
       n_phi: 37,
+      xnda: 1000,
       theta_start_deg: 0.0,
       phi_start_deg: 0.0,
       theta_step_deg: 5.0,
@@ -152,6 +160,7 @@ pub fn fixture_loaded_copper_dipole() -> NecDeck {
         y2: 0.0,
         z2: 0.239,
         radius: 0.001,
+        taper: None,
       }),
     ],
     ge_flag: FreeSpace,
@@ -165,6 +174,7 @@ pub fn fixture_loaded_copper_dipole() -> NecDeck {
     pattern: Some({
       n_theta: 37,
       n_phi: 37,
+      xnda: 1000,
       theta_start_deg: 0.0,
       phi_start_deg: 0.0,
       theta_step_deg: 5.0,
@@ -192,6 +202,7 @@ pub fn fixture_dipole_scaled_cm() -> NecDeck {
         y2: 0.0,
         z2: 23.9,
         radius: 0.1,
+        taper: None,
       }),
       Gs({ factor: 0.01, }),
     ],
@@ -203,6 +214,7 @@ pub fn fixture_dipole_scaled_cm() -> NecDeck {
     pattern: Some({
       n_theta: 37,
       n_phi: 37,
+      xnda: 1000,
       theta_start_deg: 0.0,
       phi_start_deg: 0.0,
       theta_step_deg: 5.0,
@@ -230,6 +242,7 @@ pub fn fixture_dipole_scaled_inches() -> NecDeck {
         y2: 0.0,
         z2: 0.239 / 0.0254,
         radius: 0.001 / 0.0254,
+        taper: None,
       }),
       Gs({ factor: 0.0254, }),
     ],
@@ -241,6 +254,7 @@ pub fn fixture_dipole_scaled_inches() -> NecDeck {
     pattern: Some({
       n_theta: 37,
       n_phi: 37,
+      xnda: 1000,
       theta_start_deg: 0.0,
       phi_start_deg: 0.0,
       theta_step_deg: 5.0,
@@ -271,6 +285,7 @@ pub fn fixture_phased_array_2el() -> NecDeck {
         y2: 0.0,
         z2: 0.239,
         radius: 0.001,
+        taper: None,
       }),
       Gw({
         tag: 2,
@@ -282,6 +297,7 @@ pub fn fixture_phased_array_2el() -> NecDeck {
         y2: 0.0,
         z2: 0.239,
         radius: 0.001,
+        taper: None,
       }),
     ],
     ge_flag: FreeSpace,
@@ -295,6 +311,117 @@ pub fn fixture_phased_array_2el() -> NecDeck {
     pattern: Some({
       n_theta: 37,
       n_phi: 37,
+      xnda: 1000,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}
+
+///|
+/// Built-in Fixture 8: Classic 4-radial drooping quarter-wave ground-plane antenna
+/// built with `GR 1 4` cylindrical symmetry (5-way KCL wire junction at feed origin,
+/// naturally matched near 50 ohm with omnidirectional H-plane radiation).
+pub fn fixture_ground_plane_4radial() -> NecDeck {
+  {
+    comments: [
+      "4-Radial 45-deg Drooping Quarter-Wave Ground-Plane Antenna (GR 1 4, 37 segs)",
+      "Verifies GR cylindrical symmetry, 5-way KCL wire junction, and natural ~50 ohm coax match",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 7,
+        x1: 0.0,
+        y1: 0.0,
+        z1: 0.0,
+        x2: 0.175,
+        y2: 0.0,
+        z2: -0.175,
+        radius: 0.001,
+        taper: None,
+      }),
+      Gr({ tag_increment: 1, num_copies: 4, }),
+      Gw({
+        tag: 5,
+        segments: 9,
+        x1: 0.0,
+        y1: 0.0,
+        z1: 0.0,
+        x2: 0.0,
+        y2: 0.0,
+        z2: 0.239,
+        radius: 0.001,
+        taper: None,
+      }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [{ tag: 5, segment: 1, voltage_re: 1.0, voltage_im: 0.0, }],
+    loads: [],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 5, start_mhz: 279.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      xnda: 1000,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}
+
+///|
+/// Built-in Fixture 9: Coupled 3-element linear phased dipole array constructed with `GM`
+/// replication (`d = 0.25 m`, 39 segs, 3 `EX 0` ports with 0/-90/-180 deg progressive phase),
+/// verifying general N-port `[Y]`/`[Z]`/`[S]` extraction, mutual-coupling voltage synthesis, and `.s3p` export.
+pub fn fixture_phased_array_3el() -> NecDeck {
+  {
+    comments: [
+      "3-Element Coupled Linear Phased Dipole Array (GM replication, d=0.25m, 3 ports)",
+      "Verifies 3x3 mutual impedance [Z], scattering [S], Lorentz reciprocity, and Touchstone .s3p export",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 13,
+        x1: -0.25,
+        y1: 0.0,
+        z1: -0.239,
+        x2: -0.25,
+        y2: 0.0,
+        z2: 0.239,
+        radius: 0.001,
+        taper: None,
+      }),
+      Gm({
+        tag_increment: 1,
+        num_new: 2,
+        rot_x_deg: 0.0,
+        rot_y_deg: 0.0,
+        rot_z_deg: 0.0,
+        dx: 0.25,
+        dy: 0.0,
+        dz: 0.0,
+        start_tag: 1,
+      }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [
+      { tag: 1, segment: 7, voltage_re: 1.0, voltage_im: 0.0, },
+      { tag: 2, segment: 7, voltage_re: 0.0, voltage_im: -1.0, },
+      { tag: 3, segment: 7, voltage_re: -1.0, voltage_im: 0.0, },
+    ],
+    loads: [],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 3, start_mhz: 289.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      xnda: 1000,
       theta_start_deg: 0.0,
       phi_start_deg: 0.0,
       theta_step_deg: 5.0,

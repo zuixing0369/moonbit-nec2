@@ -1,5 +1,5 @@
 ///|
-test "round-trip serialize and parse all 6 built-in fixtures losslessly" {
+test "round-trip serialize and parse all 9 built-in fixtures losslessly" {
   let decks = [
     @nec2.fixture_halfwave_dipole(),
     @nec2.fixture_quarterwave_monopole(),
@@ -7,6 +7,9 @@ test "round-trip serialize and parse all 6 built-in fixtures losslessly" {
     @nec2.fixture_loaded_copper_dipole(),
     @nec2.fixture_dipole_scaled_cm(),
     @nec2.fixture_dipole_scaled_inches(),
+    @nec2.fixture_phased_array_2el(),
+    @nec2.fixture_ground_plane_4radial(),
+    @nec2.fixture_phased_array_3el(),
   ]
   for deck in decks {
     let text = @nec2.serialize_nec(deck)
@@ -126,13 +129,20 @@ test "fail-closed parser rejects empty input, missing GE, missing EN, and unknow
 }
 
 ///|
-test "fail-closed parser rejects unsupported GN 2, EX 1, LD 2, and GE 1 vs GN -1 conflict" {
+test "fail-closed parser rejects unsupported GN 2, GN 1 radial screen, EX 1, LD 6, orphan GC, and GE 1 vs GN -1 conflict" {
   match
     @nec2.parse_nec(
       "CM lossy ground\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nGN 2 0 0 0 13 0.005\nEX 0 1 1 0 1 0\nEN\n",
     ) {
     Err(@nec2.InvalidGround(5, _)) => ()
     _ => fail("Expected InvalidGround(5)")
+  }
+  match
+    @nec2.parse_nec(
+      "CM finite radial screen\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 1\nGN 1 16 0 0 0 0 0.5 0.001\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidGround(5, _)) => ()
+    _ => fail("Expected InvalidGround(5) for finite radial screen")
   }
   match
     @nec2.parse_nec(
@@ -143,10 +153,24 @@ test "fail-closed parser rejects unsupported GN 2, EX 1, LD 2, and GE 1 vs GN -1
   }
   match
     @nec2.parse_nec(
-      "CM distributed RLC\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nLD 2 1 1 5 10 0 0\nEX 0 1 1 0 1 0\nEN\n",
+      "CM invalid LD type 6\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nLD 6 1 1 5 10 0 0\nEX 0 1 1 0 1 0\nEN\n",
     ) {
     Err(@nec2.InvalidLoad(5, _)) => ()
     _ => fail("Expected InvalidLoad(5)")
+  }
+  match
+    @nec2.parse_nec(
+      "CM GW radius 0 missing GC\nCE\nGW 1 5 0 0 0 0 0 0.5 0\nGE 0\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidGeometry(3, _)) => ()
+    _ => fail("Expected InvalidGeometry(3) for GW radius 0 without GC")
+  }
+  match
+    @nec2.parse_nec(
+      "CM orphan GC\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGC 0 0 1.2 0.001 0.002\nGE 0\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidCard(4, _)) => ()
+    _ => fail("Expected InvalidCard(4) for orphan GC")
   }
   match
     @nec2.parse_nec(
@@ -155,6 +179,74 @@ test "fail-closed parser rejects unsupported GN 2, EX 1, LD 2, and GE 1 vs GN -1
     Err(@nec2.InvalidGround(_, _)) => ()
     _ => fail("Expected InvalidGround conflict")
   }
+  match
+    @nec2.parse_nec(
+      "CM bad GX code\nCE\nGW 1 5 0 0 0.1 0 0 0.5 0.001\nGX 10 200\nGE 0\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidGeometry(4, _)) => ()
+    _ => fail("Expected InvalidGeometry(4) for invalid GX code")
+  }
+  match
+    @nec2.parse_nec(
+      "CM bad RP XNDA\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nEX 0 1 1 0 1 0\nRP 0 19 37 9999 0 0 5 10\nEN\n",
+    ) {
+    Err(@nec2.InvalidPattern(6, _)) => ()
+    _ => fail("Expected InvalidPattern(6) for invalid XNDA")
+  }
+}
+
+///|
+test "GC tapered wire, GR cylindrical symmetry, GX plane reflections, GM trailing zeros, GE -1, and RP XNDA round-trip" {
+  let gc_text = "CM Tapered wire + RP XNDA 1001\nCE\n" +
+    "GW 1 7 0 0 -0.239 0 0 0.239 0\n" +
+    "GC 0 0 1.2 0.0008 0.0016\n" +
+    "GE -1\nGN 1\n" +
+    "LD 2 1 1 7 10 0 0\n" +
+    "LD -1\n" +
+    "LD 3 1 1 7 500 0 0\n" +
+    "EX 0 1 4 0 1 0\n" +
+    "FR 0 1 0 0 299.792458 0\n" +
+    "RP 0 19 37 1001 0 0 5 10\nEN\n"
+  let gc_deck = @nec2.parse_nec(gc_text).unwrap()
+  assert_eq(gc_deck.ge_flag, @nec2.PecGroundUnconnected)
+  assert_eq(gc_deck.pattern.unwrap().xnda, 1001)
+  assert_eq(gc_deck.loads.length(), 3)
+  let gc_ser = @nec2.serialize_nec(gc_deck)
+  assert_true(gc_ser.contains("GC 0 0 1.2 0.0008 0.0016"))
+  assert_true(gc_ser.contains("GE -1"))
+  assert_true(gc_ser.contains("LD -1"))
+  assert_true(gc_ser.contains("LD 2 "))
+  assert_true(gc_ser.contains("LD 3 "))
+  assert_true(gc_ser.contains("RP 0 19 37 1001 "))
+  assert_eq(@nec2.serialize_nec(@nec2.parse_nec(gc_ser).unwrap()), gc_ser)
+
+  // Check geometric length ratio and radius taper in free space
+  let gc_fs = @nec2.parse_nec(
+    "CM Tapered free space\nCE\nGW 1 7 0 0 -0.239 0 0 0.239 0\nGC 0 0 1.2 0.0008 0.0016\nGE 0\nEX 0 1 4 0 1 0\nEN\n",
+  ).unwrap()
+  let gc_mesh = @nec2.build_wire_mesh(gc_fs).unwrap()
+  assert_eq(gc_mesh.segments.length(), 7)
+  assert_true((gc_mesh.total_wire_length_m - 0.478).abs() < 1.0e-12)
+  assert_true(
+    (gc_mesh.segments[1].length_m / gc_mesh.segments[0].length_m - 1.2).abs() <
+    1.0e-12,
+  )
+  assert_true((gc_mesh.segments[0].radius_m - 0.0008).abs() < 1.0e-15)
+  assert_true((gc_mesh.segments[6].radius_m - 0.0016).abs() < 1.0e-15)
+
+  // GX 2-plane reflection (110 -> 4 copies) + GM with omitted trailing zeros
+  let gx_text = "CM GX 110 + GM short\nCE\n" +
+    "GW 1 3 0.1 0.1 0 0.1 0.1 0.2 0.001\n" +
+    "GX 10 110\n" +
+    "GM 0 0 0 0 45\n" +
+    "GE 0\nEX 0 1 2 0 1 0\nEN\n"
+  let gx_deck = @nec2.parse_nec(gx_text).unwrap()
+  let gx_mesh = @nec2.build_wire_mesh(gx_deck).unwrap()
+  assert_eq(gx_mesh.segments.length(), 12)
+  assert_eq(
+    @nec2.serialize_nec(@nec2.parse_nec(@nec2.serialize_nec(gx_deck)).unwrap()),
+    @nec2.serialize_nec(gx_deck),
+  )
 }
 
 ///|

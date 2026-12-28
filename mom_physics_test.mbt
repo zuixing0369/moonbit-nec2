@@ -267,3 +267,127 @@ test "export_touchstone_s1p produces standard Touchstone 1.0 header and exact S1
   )
   assert_true(s1p.contains("299.792458"))
 }
+
+///|
+test "LD 2 distributed series RLC, LD 3 distributed parallel RLC, and LD -1 clear loads" {
+  let base = @nec2.solve_nec_at_freq(
+    @nec2.fixture_halfwave_dipole(),
+    299.792458,
+  ).unwrap()
+  // LD 2: 50 ohm/m distributed series resistance along the dipole (total wire R = 0.478 * 50 = 23.9 ohm)
+  let ld2_deck = @nec2.parse_nec(
+    "CM LD 2 distributed series\nCE\nGW 1 21 0 0 -0.239 0 0 0.239 0.001\nGE 0\n" +
+    "LD 2 1 0 0 50.0 0 0\nGN -1\nEX 0 1 11 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol2 = @nec2.solve_nec_at_freq(ld2_deck, 299.792458).unwrap()
+  assert_true(sol2.primary_feed.r_in_ohm > base.primary_feed.r_in_ohm + 10.0)
+  assert_true(sol2.p_loss_w > 0.0)
+  assert_true(sol2.poynting_rel_error < 1.0e-4)
+
+  // LD 3: 50 ohm/m distributed parallel resistance (pure R' gives identical Z_seg = dl * R' as LD 2)
+  let ld3_deck = @nec2.parse_nec(
+    "CM LD 3 distributed parallel\nCE\nGW 1 21 0 0 -0.239 0 0 0.239 0.001\nGE 0\n" +
+    "LD 3 1 0 0 50.0 0 0\nGN -1\nEX 0 1 11 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol3 = @nec2.solve_nec_at_freq(ld3_deck, 299.792458).unwrap()
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(sol2.primary_feed.z_in, sol3.primary_feed.z_in)) <
+    1.0e-12,
+  )
+
+  // LD -1 clears earlier LD 2 load so solution matches unloaded dipole identically
+  let cleared_deck = @nec2.parse_nec(
+    "CM LD -1 clear\nCE\nGW 1 21 0 0 -0.239 0 0 0.239 0.001\nGE 0\n" +
+    "LD 2 1 0 0 50.0 0 0\nLD -1\nGN -1\nEX 0 1 11 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol_clr = @nec2.solve_nec_at_freq(cleared_deck, 299.792458).unwrap()
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(sol_clr.primary_feed.z_in, base.primary_feed.z_in)) <
+    1.0e-12,
+  )
+  assert_true(sol_clr.p_loss_w == 0.0)
+}
+
+///|
+test "GC tapered wire dipole maintains true unsymmetrized reciprocity < 1e-8 and 8/8 audit" {
+  // With rdel = 1.15 across 15 segments, segment 11 straddles the geometric midpoint z = 0
+  let gc_deck = @nec2.parse_nec(
+    "CM Tapered dipole via GC\nCE\n" +
+    "GW 1 15 0 0 -0.239 0 0 0.239 0\n" +
+    "GC 0 0 1.15 0.0008 0.0016\n" +
+    "GE 0\nGN -1\nEX 0 1 11 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol = @nec2.solve_nec_at_freq(gc_deck, 299.792458).unwrap()
+  assert_true(
+    sol.primary_feed.r_in_ohm > 65.0 && sol.primary_feed.r_in_ohm < 85.0,
+  )
+  assert_true(sol.matrix_symmetry_err < 1.0e-8)
+  assert_true(sol.poynting_rel_error < 1.0e-4)
+  let cert = @nec2.audit_nec(gc_deck).unwrap()
+  assert_true(cert.certified)
+  assert_eq(cert.failed_checks.length(), 0)
+}
+
+///|
+test "GR 4-radial ground-plane antenna achieves natural ~50 ohm match and 8/8 audit" {
+  let gp = @nec2.fixture_ground_plane_4radial()
+  let sol = @nec2.solve_nec_at_freq(gp, 299.792458).unwrap()
+  assert_eq(sol.currents.length(), 37)
+  // Classic 45-degree drooping 4-radial ground-plane antenna matches ~50 ohm coax
+  assert_true(
+    sol.primary_feed.r_in_ohm > 40.0 && sol.primary_feed.r_in_ohm < 65.0,
+  )
+  assert_true(sol.primary_feed.vswr < 1.5)
+  assert_true((sol.pattern.hpbw_h_deg - 360.0).abs() < 1.0e-6)
+  assert_true(sol.poynting_rel_error < 1.0e-4)
+  let cert = @nec2.audit_nec(gp).unwrap()
+  assert_true(cert.certified)
+  assert_eq(cert.failed_checks.length(), 0)
+}
+
+///|
+test "GX plane reflection matches direct full-dipole construction" {
+  // Construct two-element parallel array via GX 1 100 (reflect across X=0)
+  let gx_arr = @nec2.parse_nec(
+    "CM 2-el array via GX X-reflection\nCE\n" +
+    "GW 1 15 -0.125 0 -0.239 -0.125 0 0.239 0.001\n" +
+    "GX 1 100\n" +
+    "GE 0\nGN -1\nEX 0 1 8 0 1 0\nEX 0 2 8 0 0 -1\n" +
+    "FR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let direct = @nec2.solve_nec_at_freq(
+    @nec2.fixture_phased_array_2el(),
+    299.792458,
+  ).unwrap()
+  let reflected = @nec2.solve_nec_at_freq(gx_arr, 299.792458).unwrap()
+  assert_true(
+    @nec2.c_abs(
+      @nec2.c_sub(direct.primary_feed.z_in, reflected.primary_feed.z_in),
+    ) <
+    1.0e-12,
+  )
+  assert_true(
+    (direct.pattern.max_directivity_dbi - reflected.pattern.max_directivity_dbi).abs() <
+    1.0e-12,
+  )
+}
+
+///|
+test "GE -1 unconnected PEC ground differs physically from GE 1 image-connected monopole" {
+  // Same vertical wire touching z=0: GE 1 connects into mirror image (quarter-wave monopole),
+  // while GE -1 leaves z=0 as an insulated free end (high capacitive reactance).
+  let ge_neg1 = @nec2.parse_nec(
+    "CM Insulated wire above PEC (GE -1)\nCE\n" +
+    "GW 1 11 0 0 0 0 0 0.239 0.001\n" +
+    "GE -1\nGN 1\nEX 0 1 6 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol_unconn = @nec2.solve_nec_at_freq(ge_neg1, 299.792458).unwrap()
+  let sol_conn = @nec2.solve_nec_at_freq(
+    @nec2.fixture_quarterwave_monopole(),
+    299.792458,
+  ).unwrap()
+  // Both conserve Poynting power over PEC ground, but unconnected wire is short dipole (~0.24 lam) with strong negative X_in
+  assert_true(sol_unconn.poynting_rel_error < 1.0e-4)
+  assert_true(sol_unconn.primary_feed.x_in_ohm < -100.0)
+  assert_true(sol_conn.primary_feed.x_in_ohm.abs() < 10.0)
+}

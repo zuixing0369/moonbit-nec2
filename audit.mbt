@@ -5,12 +5,14 @@ pub fn audit_simulation(
   sim : NecSimulationResult,
   max_poynting_err~ : Double = 0.01,
   max_residual~ : Double = 1.0e-11,
+  max_symmetry~ : Double = 1.0e-8,
   max_seg_lambda~ : Double = 0.15,
   max_radius_over_seg~ : Double = 0.25,
   min_efficiency~ : Double = 0.01,
 ) -> Result[NecAuditCertificate, NecError] {
   if max_poynting_err <= 0.0 ||
     max_residual <= 0.0 ||
+    max_symmetry <= 0.0 ||
     max_seg_lambda <= 0.0 ||
     max_radius_over_seg <= 0.0 ||
     min_efficiency < 0.0 {
@@ -30,6 +32,7 @@ pub fn audit_simulation(
   let mut min_eff = sim.solutions[0].radiation_efficiency
   let mut max_eff = sim.solutions[0].radiation_efficiency
   let mut all_finite = true
+  let mut powers_consistent = true
 
   let mut max_seg_len = 0.0
   let mut max_rad_ratio = 0.0
@@ -44,6 +47,51 @@ pub fn audit_simulation(
   }
 
   for sol in sim.solutions {
+    // Independently sum feedpoint active input powers and segment ohmic losses so
+    // tampering with feedpoints, currents, or cached power totals is always detected.
+    if sol.feedpoints.length() > 0 {
+      let mut sum_pin = 0.0
+      for fp in sol.feedpoints {
+        sum_pin = sum_pin + fp.p_in_w
+        if fp.p_in_w.is_nan() ||
+          fp.p_in_w.is_inf() ||
+          fp.r_in_ohm.is_nan() ||
+          fp.r_in_ohm.is_inf() ||
+          fp.x_in_ohm.is_nan() ||
+          fp.x_in_ohm.is_inf() {
+          all_finite = false
+        }
+      }
+      let p_scale = if sol.p_in_w.abs() > 1.0e-12 {
+        sol.p_in_w.abs()
+      } else {
+        1.0e-12
+      }
+      if (sum_pin - sol.p_in_w).abs() > 1.0e-9 * p_scale {
+        powers_consistent = false
+      }
+    }
+    if sol.currents.length() > 0 {
+      let mut sum_loss = 0.0
+      for sc in sol.currents {
+        if sc.ohmic_loss_w < 0.0 {
+          min_p_loss = sc.ohmic_loss_w
+        }
+        if sc.ohmic_loss_w.is_nan() || sc.ohmic_loss_w.is_inf() {
+          all_finite = false
+        }
+        sum_loss = sum_loss + sc.ohmic_loss_w
+      }
+      let l_scale = if sol.p_in_w.abs() > 1.0e-12 {
+        sol.p_in_w.abs()
+      } else {
+        1.0e-12
+      }
+      if (sum_loss - sol.p_loss_w).abs() > 1.0e-9 * l_scale {
+        powers_consistent = false
+      }
+    }
+
     // Independently recompute Poynting balance and radiation efficiency from raw powers
     // so tampering with p_in_w, p_rad_w, or p_loss_w is always detected (anti-illusion).
     let recomputed_poynting = if sol.p_in_w.abs() > 1.0e-30 {
@@ -146,10 +194,10 @@ pub fn audit_simulation(
   )
   record(
     "matrix_reciprocity_symmetry",
-    all_finite && worst_symmetry <= 1.0e-12,
+    all_finite && worst_symmetry <= max_symmetry,
     worst_symmetry,
-    1.0e-12,
-    "Galerkin Lorentz reciprocity symmetry max|Z_mn - Z_nm| / max|Z|",
+    max_symmetry,
+    "True unsymmetrized Galerkin Lorentz reciprocity max|Z_mn - Z_nm| / max|Z|",
   )
   record(
     "positive_input_resistance",
@@ -160,10 +208,10 @@ pub fn audit_simulation(
   )
   record(
     "poynting_power_conservation",
-    all_finite && worst_poynting <= max_poynting_err,
+    all_finite && powers_consistent && worst_poynting <= max_poynting_err,
     worst_poynting,
     max_poynting_err,
-    "Poynting theorem balance |P_in - (P_rad + P_loss)| / P_in",
+    "Poynting theorem balance |P_in - (P_rad + P_loss)| / P_in and feed/loss consistency",
   )
   record(
     "efficiency_physical_bounds",
@@ -221,6 +269,7 @@ pub fn audit_nec(
   z0_ohm~ : Double = DEFAULT_Z0_OHM,
   max_poynting_err~ : Double = 0.01,
   max_residual~ : Double = 1.0e-11,
+  max_symmetry~ : Double = 1.0e-8,
   max_seg_lambda~ : Double = 0.15,
   max_radius_over_seg~ : Double = 0.25,
   min_efficiency~ : Double = 0.01,
@@ -233,6 +282,7 @@ pub fn audit_nec(
     sim,
     max_poynting_err~,
     max_residual~,
+    max_symmetry~,
     max_seg_lambda~,
     max_radius_over_seg~,
     min_efficiency~,

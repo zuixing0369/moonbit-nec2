@@ -4,7 +4,8 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { TextDecoder } = require("node:util");
+
+const MAX_INPUT_BYTES = 16 * 1024 * 1024; // 16 MiB fail-closed input guard
 
 const HELP_TEXT = `moonbit-nec2 CLI (Pure MoonBit NEC-2 Wire Antenna MoM Electromagnetic Solver)
 
@@ -17,26 +18,32 @@ Usage:
   node tools/nec2.cjs s1p [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs two-port [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs s2p [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
+  node tools/nec2.cjs multi-port [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
+  node tools/nec2.cjs snp [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs audit [--z0 <ohm>] [--max-poynting <rel>] [--max-residual <rel>] [--max-seg-lambda <r>] [--max-radius-ratio <r>] [--min-efficiency <e>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs diff [--z0 <ohm>] [--max-z-rel <rel>] [--max-vswr <d>] [--max-gain-db <d>] [--out <file> [--exclusive]] <fileA> <fileB>
   node tools/nec2.cjs render-svg [--mode <polar|smith|vswr>] [--z0 <ohm>] [--title <text>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs render-html [--z0 <ohm>] [--title <text>] [--out <file> [--exclusive]] <input | --stdin | ->
 
 Options:
-  --stdin              Read .nec card deck strictly as UTF-8 from stdin (equivalent to '-')
+  --stdin              Read .nec card deck bytes from stdin (equivalent to '-')
   --freq <MHz>         Target single frequency in MHz (default: center of deck FR sweep)
   --z0 <ohm>           Reference characteristic impedance in ohms (default: 50.0)
   --mode <mode>        SVG chart mode for render-svg: polar (default), smith, or vswr
   --title <text>       Optional chart/report title override
-  --out <file>         Write primary output to <file> (Touchstone .s1p / SVG / HTML / JSON)
+  --out <file>         Write primary output to <file> (Touchstone .s1p/.s2p/.sNp / SVG / HTML / JSON)
   --exclusive          Publish --out atomically via temp file + fsync + hard-link; fail if target exists
+
+Encoding & Safety:
+  Raw bytes are decoded strictly in pure MoonBit (parse_nec_bytes): supports UTF-8, UTF-8 BOM,
+  UTF-16 LE BOM, and UTF-16 BE BOM; enforces a 16 MiB maximum input size guard.
 
 JSON Schema:
   All JSON responses include "schema": "moonbit.nec2.v1".
 
 Exit codes:
   0  Success / valid / audit certified / diff within tolerance
-  2  Usage, file I/O, invalid UTF-8, exclusive output collision, or malformed .nec input
+  2  Usage, file I/O, >16 MiB guard, invalid UTF-8/UTF-16, exclusive output collision, or malformed .nec input
   3  Audit certification failed OR diff exceeded tolerance gate
 `;
 
@@ -57,48 +64,74 @@ function loadCore() {
   process.exit(2);
 }
 
-function decodeStrictUtf8(buf, label) {
+function toExactUint8Array(buf, label) {
   if (buf.length === 0) {
     console.error(`Empty input from ${label}`);
     process.exit(2);
   }
-  if (
-    (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) ||
-    (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff)
-  ) {
+  if (buf.length > MAX_INPUT_BYTES) {
     console.error(
-      `Unsupported UTF-16 encoding in ${label}; expected valid UTF-8`
+      `Input from ${label} exceeds 16 MiB safety limit (${buf.length} bytes > ${MAX_INPUT_BYTES} bytes)`
     );
     process.exit(2);
   }
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
-  try {
-    return decoder.decode(buf);
-  } catch (err) {
-    console.error(`Invalid UTF-8 byte sequence in ${label}: ${err.message}`);
-    process.exit(2);
-  }
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 }
 
-function readTextInput(argPath) {
-  let raw;
-  const isStdin = argPath === "-" || argPath === "--stdin";
-  if (isStdin) {
+function readStdinBounded() {
+  const chunks = [];
+  let total = 0;
+  const scratch = Buffer.allocUnsafe(65536);
+  while (true) {
+    let n = 0;
     try {
-      raw = fs.readFileSync(0);
+      n = fs.readSync(0, scratch, 0, scratch.length, null);
     } catch (err) {
+      if (err && err.code === "EAGAIN") {
+        continue;
+      }
+      if (err && err.code === "EOF") {
+        break;
+      }
       console.error(`Failed to read stdin: ${err.message}`);
       process.exit(2);
     }
-    return decodeStrictUtf8(raw, "stdin");
+    if (n === 0) break;
+    total += n;
+    if (total > MAX_INPUT_BYTES) {
+      console.error(
+        `Input from stdin exceeds 16 MiB safety limit (> ${MAX_INPUT_BYTES} bytes)`
+      );
+      process.exit(2);
+    }
+    chunks.push(Buffer.from(scratch.subarray(0, n)));
+  }
+  return Buffer.concat(chunks, total);
+}
+
+function readBytesInput(argPath) {
+  const isStdin = argPath === "-" || argPath === "--stdin";
+  if (isStdin) {
+    return toExactUint8Array(readStdinBounded(), "stdin");
   }
   try {
-    raw = fs.readFileSync(argPath);
+    const st = fs.statSync(argPath);
+    if (!st.isFile()) {
+      console.error(`Input '${argPath}' is not a regular file`);
+      process.exit(2);
+    }
+    if (st.size > MAX_INPUT_BYTES) {
+      console.error(
+        `Input file '${argPath}' exceeds 16 MiB safety limit (${st.size} bytes > ${MAX_INPUT_BYTES} bytes)`
+      );
+      process.exit(2);
+    }
+    const raw = fs.readFileSync(argPath);
+    return toExactUint8Array(raw, `'${argPath}'`);
   } catch (err) {
     console.error(`Failed to read file '${argPath}': ${err.message}`);
     process.exit(2);
   }
-  return decodeStrictUtf8(raw, `'${argPath}'`);
 }
 
 function writeFileOutput(destPath, content, exclusive) {
@@ -257,12 +290,12 @@ function getSingleInput(opts, positional) {
     console.error("Cannot pass both --stdin and a positional input path");
     process.exit(2);
   }
-  if (opts.stdin) return readTextInput("--stdin");
+  if (opts.stdin) return readBytesInput("--stdin");
   if (positional.length !== 1) {
     console.error("Expected exactly 1 input path (or --stdin / -)");
     process.exit(2);
   }
-  return readTextInput(positional[0]);
+  return readBytesInput(positional[0]);
 }
 
 function main() {
@@ -275,8 +308,8 @@ function main() {
   const core = loadCore();
 
   if (cmd === "inspect") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.inspect_json(text);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.inspect_bytes_json(bytes);
     const parsed = JSON.parse(raw);
     const pretty = JSON.stringify(parsed, null, 2) + "\n";
     if (!parsed.ok) {
@@ -289,8 +322,8 @@ function main() {
   }
 
   if (cmd === "solve") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.solve_json(text, opts.freq, opts.z0);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.solve_bytes_json(bytes, opts.freq, opts.z0);
     const parsed = JSON.parse(raw);
     const pretty = JSON.stringify(parsed, null, 2) + "\n";
     if (!parsed.ok) {
@@ -303,8 +336,8 @@ function main() {
   }
 
   if (cmd === "sweep") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.sweep_json(text, opts.z0);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.sweep_bytes_json(bytes, opts.z0);
     const parsed = JSON.parse(raw);
     const pretty = JSON.stringify(parsed, null, 2) + "\n";
     if (!parsed.ok) {
@@ -317,8 +350,8 @@ function main() {
   }
 
   if (cmd === "pattern") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.pattern_json(text, opts.freq);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.pattern_bytes_json(bytes, opts.freq);
     const parsed = JSON.parse(raw);
     const pretty = JSON.stringify(parsed, null, 2) + "\n";
     if (!parsed.ok) {
@@ -331,8 +364,8 @@ function main() {
   }
 
   if (cmd === "s1p") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.export_s1p_json(text, opts.z0);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.export_s1p_bytes_json(bytes, opts.z0);
     const parsed = JSON.parse(raw);
     if (!parsed.ok) {
       writeStdoutAndExit(JSON.stringify(parsed, null, 2) + "\n", 2);
@@ -358,8 +391,8 @@ function main() {
   }
 
   if (cmd === "two-port") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.two_port_json(text, opts.z0);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.two_port_bytes_json(bytes, opts.z0);
     const parsed = JSON.parse(raw);
     const pretty = JSON.stringify(parsed, null, 2) + "\n";
     if (!parsed.ok) {
@@ -372,8 +405,8 @@ function main() {
   }
 
   if (cmd === "s2p") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.export_s2p_json(text, opts.z0);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.export_s2p_bytes_json(bytes, opts.z0);
     const parsed = JSON.parse(raw);
     if (!parsed.ok) {
       writeStdoutAndExit(JSON.stringify(parsed, null, 2) + "\n", 2);
@@ -401,10 +434,55 @@ function main() {
     return;
   }
 
+  if (cmd === "multi-port") {
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.multi_port_bytes_json(bytes, opts.z0);
+    const parsed = JSON.parse(raw);
+    const pretty = JSON.stringify(parsed, null, 2) + "\n";
+    if (!parsed.ok) {
+      writeStdoutAndExit(pretty, 2);
+      return;
+    }
+    if (opts.out) writeFileOutput(opts.out, pretty, opts.exclusive);
+    writeStdoutAndExit(pretty, 0);
+    return;
+  }
+
+  if (cmd === "snp") {
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.export_snp_bytes_json(bytes, opts.z0);
+    const parsed = JSON.parse(raw);
+    if (!parsed.ok) {
+      writeStdoutAndExit(JSON.stringify(parsed, null, 2) + "\n", 2);
+      return;
+    }
+    if (opts.out) {
+      writeFileOutput(opts.out, parsed.snp, opts.exclusive);
+      const summary = {
+        ok: true,
+        schema: parsed.schema,
+        title: parsed.title,
+        z0_ohm: parsed.z0_ohm,
+        num_ports: parsed.num_ports,
+        freq_count: parsed.freq_count,
+        max_z_reciprocity_err: parsed.max_z_reciprocity_err,
+        max_s_reciprocity_err: parsed.max_s_reciprocity_err,
+        is_passive: parsed.is_passive,
+        canonical_sha256_hex: parsed.canonical_sha256_hex,
+        out_path: path.resolve(opts.out),
+        bytes_written: Buffer.byteLength(parsed.snp, "utf8"),
+      };
+      writeStdoutAndExit(JSON.stringify(summary, null, 2) + "\n", 0);
+      return;
+    }
+    writeStdoutAndExit(parsed.snp, 0);
+    return;
+  }
+
   if (cmd === "audit") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.audit_json(
-      text,
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.audit_bytes_json(
+      bytes,
       opts.z0,
       opts.maxPoynting,
       opts.maxResidual,
@@ -429,11 +507,11 @@ function main() {
       console.error("diff requires exactly 2 input files: <fileA> <fileB>");
       process.exit(2);
     }
-    const textA = readTextInput(positional[0]);
-    const textB = readTextInput(positional[1]);
-    const raw = core.diff_json(
-      textA,
-      textB,
+    const bytesA = readBytesInput(positional[0]);
+    const bytesB = readBytesInput(positional[1]);
+    const raw = core.diff_bytes_json(
+      bytesA,
+      bytesB,
       opts.z0,
       opts.maxZRel,
       opts.maxVswr,
@@ -452,8 +530,8 @@ function main() {
   }
 
   if (cmd === "render-svg") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.render_svg_json(text, opts.mode, opts.title, opts.z0);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.render_svg_bytes_json(bytes, opts.mode, opts.title, opts.z0);
     const parsed = JSON.parse(raw);
     if (!parsed.ok) {
       writeStdoutAndExit(JSON.stringify(parsed, null, 2) + "\n", 2);
@@ -476,8 +554,8 @@ function main() {
   }
 
   if (cmd === "render-html") {
-    const text = getSingleInput(opts, positional);
-    const raw = core.render_html_json(text, opts.title, opts.z0);
+    const bytes = getSingleInput(opts, positional);
+    const raw = core.render_html_bytes_json(bytes, opts.title, opts.z0);
     const parsed = JSON.parse(raw);
     if (!parsed.ok) {
       writeStdoutAndExit(JSON.stringify(parsed, null, 2) + "\n", 2);

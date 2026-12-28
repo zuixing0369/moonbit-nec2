@@ -144,7 +144,19 @@ pub fn NecError::message(self : NecError) -> String {
 }
 
 ///|
-/// Straight wire geometry card (`GW`).
+/// Tapered wire continuation card (`GC`), immediately following a `GW` with `radius == 0`.
+#derive(Debug, Eq, ToJson)
+pub(all) struct WireTaperCard {
+  /// Geometric ratio of successive segment lengths (`rdel = 1.0` gives equal lengths).
+  length_ratio : Double
+  /// Wire radius of the first segment (meters).
+  radius_start : Double
+  /// Wire radius of the last segment (meters).
+  radius_end : Double
+}
+
+///|
+/// Straight wire geometry card (`GW`), with optional `GC` length/radius taper continuation.
 #derive(Debug, Eq, ToJson)
 pub(all) struct WireCard {
   tag : Int32
@@ -156,6 +168,7 @@ pub(all) struct WireCard {
   y2 : Double
   z2 : Double
   radius : Double
+  taper : WireTaperCard?
 }
 
 ///|
@@ -201,6 +214,24 @@ pub(all) struct TransformCard {
 }
 
 ///|
+/// Cylindrical rotational replication card around the Z axis (`GR`).
+#derive(Debug, Eq, ToJson)
+pub(all) struct CylindricalSymmetryCard {
+  tag_increment : Int32
+  num_copies : Int32
+}
+
+///|
+/// Coordinate-plane reflection card (`GX`).
+#derive(Debug, Eq, ToJson)
+pub(all) struct ReflectionCard {
+  tag_increment : Int32
+  reflect_x : Bool
+  reflect_y : Bool
+  reflect_z : Bool
+}
+
+///|
 /// Global structure geometry scale card (`GS`).
 #derive(Debug, Eq, ToJson)
 pub(all) struct ScaleCard {
@@ -215,6 +246,8 @@ pub(all) enum GeometryCard {
   Ga(ArcCard)
   Gh(HelixCard)
   Gm(TransformCard)
+  Gr(CylindricalSymmetryCard)
+  Gx(ReflectionCard)
   Gs(ScaleCard)
 }
 
@@ -226,14 +259,17 @@ pub(all) enum GroundEndFlag {
   FreeSpace
   /// `GE 1`: ground plane present; wires touching `z = 0` connect seamlessly to PEC images.
   PecGroundImage
+  /// `GE -1`: ground plane present; wires touching `z = 0` are NOT connected to PEC images.
+  PecGroundUnconnected
 }
 
 ///|
-/// Return the NEC-2 numeric code (`0` or `1`) for `GE`.
+/// Return the NEC-2 numeric code (`0`, `1`, or `-1`) for `GE`.
 pub fn GroundEndFlag::code(self : GroundEndFlag) -> Int32 {
   match self {
     FreeSpace => 0
     PecGroundImage => 1
+    PecGroundUnconnected => -1
   }
 }
 
@@ -251,10 +287,16 @@ pub(all) struct ExcitationCard {
 /// NEC-2 lumped or distributed impedance loading kind (`LD`).
 #derive(Debug, Eq, ToJson)
 pub(all) enum LoadKind {
-  /// `LD 0`: Series RLC load (`r_ohm`, `l_henry`, `c_farad`).
+  /// `LD -1`: Clear/nullify all previously entered loads.
+  ClearLoads
+  /// `LD 0`: Series RLC lumped load (`r_ohm`, `l_henry`, `c_farad`).
   SeriesRlc(Double, Double, Double)
-  /// `LD 1`: Parallel RLC load (`r_ohm`, `l_henry`, `c_farad`).
+  /// `LD 1`: Parallel RLC lumped load (`r_ohm`, `l_henry`, `c_farad`).
   ParallelRlc(Double, Double, Double)
+  /// `LD 2`: Distributed series RLC per unit length (`r_ohm_per_m`, `l_h_per_m`, `c_f_m`).
+  SeriesRlcPerMeter(Double, Double, Double)
+  /// `LD 3`: Distributed parallel RLC per unit length (`r_ohm_per_m`, `l_h_per_m`, `c_f_m`).
+  ParallelRlcPerMeter(Double, Double, Double)
   /// `LD 4`: Fixed complex impedance (`r_ohm`, `x_ohm`).
   ComplexImpedance(Double, Double)
   /// `LD 5`: Finite wire conductivity (`sigma_s_per_m` in S/m) with skin-effect surface impedance.
@@ -324,6 +366,7 @@ pub fn FrequencyCard::frequencies_mhz(self : FrequencyCard) -> Array[Double] {
 pub(all) struct PatternCard {
   n_theta : Int32
   n_phi : Int32
+  xnda : Int32
   theta_start_deg : Double
   phi_start_deg : Double
   theta_step_deg : Double
@@ -357,15 +400,28 @@ pub fn NecDeck::title(self : NecDeck) -> String {
 }
 
 ///|
-/// Return whether PEC ground plane image theory is active (`GE 1` or `GN 1`).
+/// Return whether PEC ground plane image theory is active (`GE 1`, `GE -1`, or `GN 1`).
 pub fn NecDeck::has_pec_ground(self : NecDeck) -> Bool {
   match self.ground {
     PerfectGround => true
     FreeSpace =>
       match self.ge_flag {
-        PecGroundImage => true
+        PecGroundImage | PecGroundUnconnected => true
         FreeSpace => false
       }
+  }
+}
+
+///|
+/// Return whether wire endpoints touching `z = 0` connect seamlessly into PEC ground images (`GE 1`).
+pub fn NecDeck::connects_ground_images(self : NecDeck) -> Bool {
+  if !self.has_pec_ground() {
+    false
+  } else {
+    match self.ge_flag {
+      PecGroundUnconnected => false
+      PecGroundImage | FreeSpace => true
+    }
   }
 }
 
@@ -390,6 +446,7 @@ pub(all) struct WireSegment {
 pub(all) struct WireMesh {
   segments : Array[WireSegment]
   pec_ground : Bool
+  connect_ground_images : Bool
   bbox_min : Vec3
   bbox_max : Vec3
   total_wire_length_m : Double
@@ -587,6 +644,47 @@ pub(all) struct TwoPortNetworkResult {
   port2_segment : Int32
   port2_global : Int32
   points : Array[TwoPortPoint]
+  max_z_reciprocity_err : Double
+  max_s_reciprocity_err : Double
+  is_passive : Bool
+}
+
+///|
+/// Port descriptor `(tag, segment_in_tag, global_segment)` in an N-port antenna array network.
+#derive(Debug, Eq, ToJson)
+pub(all) struct NetworkPort {
+  tag : Int32
+  segment_in_tag : Int32
+  global_segment : Int32
+}
+
+///|
+/// General N-port mutual admittance `[Y]`, open-circuit mutual impedance `[Z]`,
+/// and Kurokawa scattering `[S]` parameter matrices (row-major `N x N`) at one frequency.
+#derive(Debug, Eq, ToJson)
+pub(all) struct MultiPortPoint {
+  freq_mhz : Double
+  z0_ohm : Double
+  num_ports : Int32
+  y_matrix : Array[Complex]
+  z_matrix : Array[Complex]
+  s_matrix : Array[Complex]
+  z_reciprocity_err : Double
+  s_reciprocity_err : Double
+  max_passivity_col : Double
+  linear_residual_rel : Double
+}
+
+///|
+/// General multi-frequency N-port coupled antenna network solution (ready for `.s1p`/`.s2p`/`.sNp` export
+/// and mutual-coupling-compensated phased-array voltage synthesis).
+#derive(Debug, Eq, ToJson)
+pub(all) struct MultiPortNetworkResult {
+  deck_title : String
+  canonical_sha256_hex : String
+  z0_ohm : Double
+  ports : Array[NetworkPort]
+  points : Array[MultiPortPoint]
   max_z_reciprocity_err : Double
   max_s_reciprocity_err : Double
   is_passive : Bool

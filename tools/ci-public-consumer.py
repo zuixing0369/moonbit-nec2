@@ -78,8 +78,15 @@ def main() -> int:
             assert payload["gs_unit_rel_diff"] < 1e-12
             assert payload["two_port_passive"] is True
             assert payload["two_port_recip_err"] < 1e-12
+            assert 40.0 < payload["gp_r_in_ohm"] < 65.0
+            assert payload["gp_vswr"] < 1.5
+            assert payload["three_port_ports"] == 3
+            assert payload["three_port_passive"] is True
+            assert payload["three_port_recip_err"] < 1e-12
+            assert payload["synth_v_count"] == 3
             assert payload["s1p_len"] > 200
             assert payload["s2p_len"] > 300
+            assert payload["s3p_len"] > 400
             assert payload["polar_svg_len"] > 2000
             assert payload["smith_svg_len"] > 2000
             assert payload["vswr_svg_len"] > 1500
@@ -95,7 +102,15 @@ def main() -> int:
         base = results["js"]
         for t in ("wasm-gc", "native"):
             cur = results[t]
-            for k in ("yagi_certified", "yagi_sha256", "gs_within_1e12", "two_port_passive"):
+            for k in (
+                "yagi_certified",
+                "yagi_sha256",
+                "gs_within_1e12",
+                "two_port_passive",
+                "three_port_ports",
+                "three_port_passive",
+                "synth_v_count",
+            ):
                 assert cur[k] == base[k], f"Cross-backend mismatch on {k}: js={base[k]} vs {t}={cur[k]}"
             for fk in (
                 "dipole_r_in_ohm",
@@ -109,6 +124,9 @@ def main() -> int:
                 "two_port_z12_im",
                 "two_port_s21_db",
                 "two_port_recip_err",
+                "gp_r_in_ohm",
+                "gp_vswr",
+                "three_port_recip_err",
             ):
                 assert abs(cur[fk] - base[fk]) < 1e-11, (
                     f"Float mismatch on {fk}: js={base[fk]} vs {t}={cur[fk]}"

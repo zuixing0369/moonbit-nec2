@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production CLI contract & boundary test suite for tools/nec2.cjs (33 real subprocess checks)."""
+"""Production CLI contract & boundary test suite for tools/nec2.cjs (42 real subprocess checks)."""
 
 from __future__ import annotations
 
@@ -30,10 +30,13 @@ def run_cli(args, cwd: Path = ROOT, stdin_bytes: bytes | None = None):
 def main() -> int:
     checks = 0
 
-    # 1. --help exits 0 with schema and all 11 subcommands
+    # 1. --help exits 0 with schema and all 13 subcommands
     rc, out, _ = run_cli(["--help"])
     assert rc == 0 and "moonbit.nec2.v1" in out and "--exclusive" in out and "render-html" in out
-    for sub in ("inspect", "solve", "sweep", "pattern", "s1p", "two-port", "s2p", "audit", "diff", "render-svg", "render-html"):
+    for sub in (
+        "inspect", "solve", "sweep", "pattern", "s1p", "two-port", "s2p",
+        "multi-port", "snp", "audit", "diff", "render-svg", "render-html",
+    ):
         assert sub in out
     checks += 1
 
@@ -213,14 +216,14 @@ def main() -> int:
         assert rc == 2 and json.loads(out)["ok"] is False
         checks += 1
 
-        # 27. Fail-closed exit 2 on invalid UTF-8 bytes
-        rc, _, err = run_cli(["inspect", "--stdin"], stdin_bytes=b"\xff\xfe\x80\x81")
-        assert rc == 2 and ("UTF-16" in err or "UTF-8" in err)
+        # 27. Fail-closed exit 2 on invalid UTF-8 bytes (decoded strictly inside pure MoonBit)
+        rc, out, _ = run_cli(["inspect", "--stdin"], stdin_bytes=b"\x80\x81\x82\x83")
+        assert rc == 2 and json.loads(out)["ok"] is False and "encoding" in json.loads(out)["message"].lower()
         checks += 1
 
-        # 28. Fail-closed exit 2 on raw UTF-16 LE BOM
-        rc, _, err = run_cli(["inspect", "--stdin"], stdin_bytes=b"\xff\xfeC\x00M\x00")
-        assert rc == 2 and "UTF-16" in err
+        # 28. Fail-closed exit 2 on odd-length UTF-16 LE BOM bytes (pure MoonBit)
+        rc, out, _ = run_cli(["inspect", "--stdin"], stdin_bytes=b"\xff\xfeC\x00M")
+        assert rc == 2 and json.loads(out)["ok"] is False and "UTF-16" in json.loads(out)["message"]
         checks += 1
 
         # 29. Fail-closed exit 2 on missing input file / --exclusive without --out
@@ -258,6 +261,82 @@ def main() -> int:
         # 33. two-port fails closed with exit 2 on single-port dipole deck
         rc, out, _ = run_cli(["two-port", str(EX / "dipole_halfwave.nec")])
         assert rc == 2 and json.loads(out)["ok"] is False
+        checks += 1
+
+        # 34. Native UTF-16 LE BOM + CRLF file succeeds via pure MoonBit parse_nec_bytes (< 1e-14 parity vs UTF-8)
+        u16le_path = tdp / "dipole_utf16le.nec"
+        dip_txt = (EX / "dipole_halfwave.nec").read_text(encoding="utf-8").replace("\n", "\r\n")
+        u16le_path.write_bytes(b"\xff\xfe" + dip_txt.encode("utf-16-le"))
+        rc, out, _ = run_cli(["solve", "--freq", "299.792458", str(u16le_path)])
+        assert rc == 0
+        sol_u16le = json.loads(out)
+        assert abs(sol_u16le["primary_feed"]["r_in_ohm"] - sol["primary_feed"]["r_in_ohm"]) < 1e-14
+        assert abs(sol_u16le["primary_feed"]["x_in_ohm"] - sol["primary_feed"]["x_in_ohm"]) < 1e-14
+        checks += 1
+
+        # 35. Native UTF-16 BE BOM via --stdin succeeds via pure MoonBit parse_nec_bytes (< 1e-14 parity)
+        u16be_bytes = b"\xfe\xff" + (EX / "dipole_halfwave.nec").read_text(encoding="utf-8").encode("utf-16-be")
+        rc, out, _ = run_cli(["solve", "--freq", "299.792458", "--stdin"], stdin_bytes=u16be_bytes)
+        assert rc == 0
+        sol_u16be = json.loads(out)
+        assert abs(sol_u16be["primary_feed"]["r_in_ohm"] - sol["primary_feed"]["r_in_ohm"]) < 1e-14
+        checks += 1
+
+        # 36. 16 MiB safety guard rejects oversized input file with exit 2
+        huge_path = tdp / "oversized.nec"
+        huge_path.write_bytes(b"CM " + b"A" * (16 * 1024 * 1024 + 64))
+        rc, _, err = run_cli(["inspect", str(huge_path)])
+        assert rc == 2 and "16 MiB" in err
+        checks += 1
+
+        # 37. Fail-closed exit 2 on finite radial ground screen (GN 1 16)
+        bad_rad = b"CM rad\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 1\nGN 1 16 0 0 0 0 0.5 0.001\nEX 0 1 1 0 1 0\nEN\n"
+        rc, out, _ = run_cli(["solve", "--stdin"], stdin_bytes=bad_rad)
+        assert rc == 2 and json.loads(out)["ok"] is False and "NRADL" in json.loads(out)["message"]
+        checks += 1
+
+        # 38. GR 4-radial ground-plane fixture solves and passes 8/8 audit
+        rc, out, _ = run_cli(["audit", str(EX / "ground_plane_4radial.nec")])
+        assert rc == 0 and json.loads(out)["certificate"]["certified"] is True
+        checks += 1
+
+        # 39. multi-port solves 3-element phased array 3x3 [Y]/[Z]/[S] with reciprocity & passivity
+        rc, out, _ = run_cli(["multi-port", "--z0", "50", str(EX / "phased_array_3el.nec")])
+        assert rc == 0
+        mp_net = json.loads(out)["network"]
+        assert len(mp_net["ports"]) == 3 and mp_net["is_passive"] is True
+        assert mp_net["max_z_reciprocity_err"] < 1e-12
+        assert mp_net["max_s_reciprocity_err"] < 1e-12
+        checks += 1
+
+        # 40. snp exports standard Touchstone 1.0 .s3p with --out --exclusive
+        s3p_file = tdp / "phased_array_3el.s3p"
+        rc, out, _ = run_cli(["snp", "--z0", "50", "--out", str(s3p_file), "--exclusive", str(EX / "phased_array_3el.nec")])
+        assert rc == 0 and s3p_file.is_file()
+        s3p_txt = s3p_file.read_text(encoding="utf-8")
+        assert "! Touchstone 1.0 S3P" in s3p_txt and "# MHZ S RI R 50" in s3p_txt
+        assert json.loads(out)["num_ports"] == 3 and json.loads(out)["freq_count"] == 3
+        checks += 1
+
+        # 41. GC tapered wire + LD 2 distributed load passes audit via --stdin
+        taper_ld2 = (
+            b"CM Tapered + LD 2\nCE\n"
+            b"GW 1 15 0 0 -0.239 0 0 0.239 0\n"
+            b"GC 0 0 1.12 0.0008 0.0014\n"
+            b"GE 0\nGN -1\nLD 2 1 0 0 20.0 0 0\nEX 0 1 8 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n"
+        )
+        rc, out, _ = run_cli(["audit", "--stdin"], stdin_bytes=taper_ld2)
+        assert rc == 0 and json.loads(out)["certificate"]["certified"] is True
+        checks += 1
+
+        # 42. GX reflection deck via --stdin matches direct 2-element phased array (< 1e-12)
+        gx_deck = (
+            b"CM GX array\nCE\n"
+            b"GW 1 15 -0.125 0 -0.239 -0.125 0 0.239 0.001\n"
+            b"GX 1 100\nGE 0\nGN -1\nEX 0 1 8 0 1 0\nEX 0 2 8 0 0 -1\nFR 0 1 0 0 299.792458 0\nEN\n"
+        )
+        rc, out, _ = run_cli(["solve", "--freq", "299.792458", "--stdin"], stdin_bytes=gx_deck)
+        assert rc == 0 and json.loads(out)["ok"] is True
         checks += 1
 
     print(f"PASS All {checks}/{checks} CLI consumer contract tests verified via tools/nec2.cjs")

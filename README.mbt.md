@@ -121,3 +121,28 @@ test "readme two-port mutual impedance, Lorentz reciprocity, and Touchstone s2p 
   assert_true(s2p.contains(net.canonical_sha256_hex))
 }
 ```
+
+## 7. `GR` 4-Radial Ground-Plane & General 3-Port `[Z]`/`[S]` Array Beamforming (`.s3p`)
+
+```mbt check
+///|
+test "readme 4-radial ground-plane (GR) and 3-port N-port beamforming (.s3p)" {
+  let gp = @nec2.solve_nec_at_freq(
+    @nec2.fixture_ground_plane_4radial(),
+    299.792458,
+  ).unwrap()
+  assert_true(gp.primary_feed.vswr < 1.5)
+  assert_true(gp.poynting_rel_error < 1.0e-4)
+
+  let net3 = @nec2.solve_multi_port_network(
+    @nec2.fixture_phased_array_3el(),
+    z0_ohm=50.0,
+  ).unwrap()
+  assert_eq(net3.ports.length(), 3)
+  assert_true(net3.is_passive)
+  assert_true(net3.max_z_reciprocity_err < 1.0e-12)
+  let s3p = @nec2.export_touchstone_snp(net3)
+  assert_true(s3p.contains("! Touchstone 1.0 S3P"))
+  assert_true(s3p.contains("# MHZ S RI R 50"))
+}
+```

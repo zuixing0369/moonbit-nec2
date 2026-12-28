@@ -1,7 +1,7 @@
 ///|
 fn main {
   println(
-    "=== moonbit-nec2 (zuixing0369/nec2@0.1.0) Pure MoonBit Electromagnetic Solver Demo ===",
+    "=== moonbit-nec2 (zuixing0369/nec2@0.2.0) Pure MoonBit Electromagnetic Solver Demo ===",
   )
 
   // 1. Half-wave resonant dipole sweep + Touchstone .s1p
@@ -161,6 +161,52 @@ fn main {
         mid.s21_db.to_string() +
         " dB | recip_err = " +
         net.max_z_reciprocity_err.to_string(),
+      )
+    }
+  }
+
+  // 7. 4-Radial 45-deg drooping VHF ground-plane antenna (GR 1 4 cylindrical symmetry)
+  match
+    @nec2.solve_nec_at_freq(@nec2.fixture_ground_plane_4radial(), 299.792458) {
+    Err(e) => println("Ground-plane error: " + e.message())
+    Ok(gp) =>
+      println(
+        "[7] 4-Radial Ground-Plane (GR 1 4, 299.79 MHz): Z_in = " +
+        gp.primary_feed.r_in_ohm.to_string() +
+        " + j" +
+        gp.primary_feed.x_in_ohm.to_string() +
+        " ohm | VSWR(50) = " +
+        gp.primary_feed.vswr.to_string() +
+        ":1 | D = " +
+        gp.pattern.max_directivity_dbi.to_string() +
+        " dBi | Poynting err = " +
+        gp.poynting_rel_error.to_string(),
+      )
+  }
+
+  // 8. 3-Element coupled linear phased array: 3x3 [Z]/[S] & .s3p export
+  let arr3 = @nec2.fixture_phased_array_3el()
+  match @nec2.solve_multi_port_network(arr3) {
+    Err(e) => println("3-port error: " + e.message())
+    Ok(net3) => {
+      let mid = net3.points[net3.points.length() / 2]
+      let z12 = mid.z_matrix[1]
+      let z13 = mid.z_matrix[2]
+      println(
+        "[8] 3-El Linear Array Multi-Port (" +
+        mid.freq_mhz.to_string() +
+        " MHz): Z12 = " +
+        z12.re.to_string() +
+        " + j" +
+        z12.im.to_string() +
+        " | Z13 = " +
+        z13.re.to_string() +
+        " + j" +
+        z13.im.to_string() +
+        " | recip_err = " +
+        net3.max_z_reciprocity_err.to_string() +
+        " | passive = " +
+        net3.is_passive.to_string(),
       )
     }
   }

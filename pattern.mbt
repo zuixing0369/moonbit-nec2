@@ -358,6 +358,7 @@ fn compute_radiation_pattern(
         {
           n_theta: 19,
           n_phi: 37,
+          xnda: 1000,
           theta_start_deg: 0.0,
           phi_start_deg: 0.0,
           theta_step_deg: 5.0,
@@ -367,6 +368,7 @@ fn compute_radiation_pattern(
         {
           n_theta: 37,
           n_phi: 37,
+          xnda: 1000,
           theta_start_deg: 0.0,
           phi_start_deg: 0.0,
           theta_step_deg: 5.0,

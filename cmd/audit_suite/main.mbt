@@ -8,6 +8,8 @@ fn main {
     ("dipole_scaled_cm", @nec2.fixture_dipole_scaled_cm()),
     ("dipole_scaled_inches", @nec2.fixture_dipole_scaled_inches()),
     ("phased_array_2el", @nec2.fixture_phased_array_2el()),
+    ("ground_plane_4radial", @nec2.fixture_ground_plane_4radial()),
+    ("phased_array_3el", @nec2.fixture_phased_array_3el()),
   ]
   for pair in fixtures {
     let name = pair.0
@@ -25,7 +27,7 @@ fn main {
             )
           Ok(cert) => {
             let rep = sim.solutions[sim.solutions.length() / 2]
-            let two_port_json : Json = if deck.excitations.length() >= 2 {
+            let two_port_json : Json = if deck.excitations.length() == 2 {
               match @nec2.solve_two_port_network(deck) {
                 Ok(net) => {
                   let tp = net.points[net.points.length() / 2]
@@ -38,6 +40,28 @@ fn main {
                     "s12": ToJson::to_json(tp.s12),
                     "s21": ToJson::to_json(tp.s21),
                     "s22": ToJson::to_json(tp.s22),
+                    "max_z_reciprocity_err": ToJson::to_json(
+                      net.max_z_reciprocity_err,
+                    ),
+                    "max_s_reciprocity_err": ToJson::to_json(
+                      net.max_s_reciprocity_err,
+                    ),
+                    "is_passive": ToJson::to_json(net.is_passive),
+                  }
+                }
+                Err(e) => { "error": ToJson::to_json(e.message()) }
+              }
+            } else {
+              Json::null()
+            }
+            let multi_port_json : Json = if deck.excitations.length() >= 3 {
+              match @nec2.solve_multi_port_network(deck) {
+                Ok(net) => {
+                  let mp = net.points[net.points.length() / 2]
+                  {
+                    "num_ports": ToJson::to_json(mp.num_ports),
+                    "z_matrix": ToJson::to_json(mp.z_matrix),
+                    "s_matrix": ToJson::to_json(mp.s_matrix),
                     "max_z_reciprocity_err": ToJson::to_json(
                       net.max_z_reciprocity_err,
                     ),
@@ -69,8 +93,10 @@ fn main {
               "efficiency": ToJson::to_json(rep.radiation_efficiency),
               "poynting_rel_error": ToJson::to_json(cert.poynting_rel_error),
               "linear_residual_rel": ToJson::to_json(cert.linear_residual_rel),
+              "matrix_symmetry_err": ToJson::to_json(cert.matrix_symmetry_err),
               "canonical_sha256_hex": ToJson::to_json(cert.canonical_sha256_hex),
               "two_port": two_port_json,
+              "multi_port": multi_port_json,
             }
             println(row.stringify())
           }

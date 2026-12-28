@@ -1,5 +1,5 @@
 ///|
-test "audit_nec certifies all 6 built-in antenna fixtures with 8/8 passing checks" {
+test "audit_nec certifies all 9 built-in antenna fixtures with 8/8 passing checks" {
   let decks = [
     @nec2.fixture_halfwave_dipole(),
     @nec2.fixture_quarterwave_monopole(),
@@ -7,6 +7,9 @@ test "audit_nec certifies all 6 built-in antenna fixtures with 8/8 passing check
     @nec2.fixture_loaded_copper_dipole(),
     @nec2.fixture_dipole_scaled_cm(),
     @nec2.fixture_dipole_scaled_inches(),
+    @nec2.fixture_phased_array_2el(),
+    @nec2.fixture_ground_plane_4radial(),
+    @nec2.fixture_phased_array_3el(),
   ]
   for deck in decks {
     let cert = @nec2.audit_nec(deck).unwrap()
