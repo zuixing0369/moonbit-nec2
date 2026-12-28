@@ -15,6 +15,8 @@ Usage:
   node tools/nec2.cjs sweep [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs pattern [--freq <MHz>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs s1p [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
+  node tools/nec2.cjs two-port [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
+  node tools/nec2.cjs s2p [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs audit [--z0 <ohm>] [--max-poynting <rel>] [--max-residual <rel>] [--max-seg-lambda <r>] [--max-radius-ratio <r>] [--min-efficiency <e>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs diff [--z0 <ohm>] [--max-z-rel <rel>] [--max-vswr <d>] [--max-gain-db <d>] [--out <file> [--exclusive]] <fileA> <fileB>
   node tools/nec2.cjs render-svg [--mode <polar|smith|vswr>] [--z0 <ohm>] [--title <text>] [--out <file> [--exclusive]] <input | --stdin | ->
@@ -352,6 +354,50 @@ function main() {
       return;
     }
     writeStdoutAndExit(parsed.s1p, 0);
+    return;
+  }
+
+  if (cmd === "two-port") {
+    const text = getSingleInput(opts, positional);
+    const raw = core.two_port_json(text, opts.z0);
+    const parsed = JSON.parse(raw);
+    const pretty = JSON.stringify(parsed, null, 2) + "\n";
+    if (!parsed.ok) {
+      writeStdoutAndExit(pretty, 2);
+      return;
+    }
+    if (opts.out) writeFileOutput(opts.out, pretty, opts.exclusive);
+    writeStdoutAndExit(pretty, 0);
+    return;
+  }
+
+  if (cmd === "s2p") {
+    const text = getSingleInput(opts, positional);
+    const raw = core.export_s2p_json(text, opts.z0);
+    const parsed = JSON.parse(raw);
+    if (!parsed.ok) {
+      writeStdoutAndExit(JSON.stringify(parsed, null, 2) + "\n", 2);
+      return;
+    }
+    if (opts.out) {
+      writeFileOutput(opts.out, parsed.s2p, opts.exclusive);
+      const summary = {
+        ok: true,
+        schema: parsed.schema,
+        title: parsed.title,
+        z0_ohm: parsed.z0_ohm,
+        freq_count: parsed.freq_count,
+        max_z_reciprocity_err: parsed.max_z_reciprocity_err,
+        max_s_reciprocity_err: parsed.max_s_reciprocity_err,
+        is_passive: parsed.is_passive,
+        canonical_sha256_hex: parsed.canonical_sha256_hex,
+        out_path: path.resolve(opts.out),
+        bytes_written: Buffer.byteLength(parsed.s2p, "utf8"),
+      };
+      writeStdoutAndExit(JSON.stringify(summary, null, 2) + "\n", 0);
+      return;
+    }
+    writeStdoutAndExit(parsed.s2p, 0);
     return;
   }
 

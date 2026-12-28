@@ -102,3 +102,22 @@ test "readme audit certificate, Polar/Smith/VSWR SVGs, and offline HTML datashee
   assert_true(html.contains("AUDIT CERTIFIED"))
 }
 ```
+
+## 6. Coupled 2-Element Phased Array: Mutual Impedance $Z_{12}$, Lorentz Reciprocity & Touchstone `.s2p` Export
+
+```mbt check
+///|
+test "readme two-port mutual impedance, Lorentz reciprocity, and Touchstone s2p export" {
+  let arr = @nec2.fixture_phased_array_2el()
+  let net = @nec2.solve_two_port_network(arr, z0_ohm=50.0).unwrap()
+  assert_true(net.is_passive)
+  assert_true(net.max_z_reciprocity_err < 1.0e-12)
+  assert_true(net.max_s_reciprocity_err < 1.0e-12)
+
+  let mid = net.points[net.points.length() / 2]
+  assert_true(mid.z12.re > 35.0 && mid.z12.im < -20.0)
+  let s2p = @nec2.export_touchstone_s2p(net)
+  assert_true(s2p.contains("# MHZ S RI R 50"))
+  assert_true(s2p.contains(net.canonical_sha256_hex))
+}
+```

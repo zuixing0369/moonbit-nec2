@@ -76,7 +76,10 @@ def main() -> int:
             assert payload["yagi_certified"] is True
             assert payload["gs_within_1e12"] is True
             assert payload["gs_unit_rel_diff"] < 1e-12
+            assert payload["two_port_passive"] is True
+            assert payload["two_port_recip_err"] < 1e-12
             assert payload["s1p_len"] > 200
+            assert payload["s2p_len"] > 300
             assert payload["polar_svg_len"] > 2000
             assert payload["smith_svg_len"] > 2000
             assert payload["vswr_svg_len"] > 1500
@@ -85,13 +88,14 @@ def main() -> int:
             print(
                 f"  PASS public_consumer [{target:7s}] | dip={payload['dipole_r_in_ohm']:.2f}ohm "
                 f"| yagi={payload['yagi_directivity_dbi']:.2f}dBi (F/B {payload['yagi_fb_db']:.2f}dB) "
+                f"| S21={payload['two_port_s21_db']:.2f}dB | recip={payload['two_port_recip_err']:.1e} "
                 f"| sha256={payload['yagi_sha256'][:16]} | html={payload['html_len']}B"
             )
 
         base = results["js"]
         for t in ("wasm-gc", "native"):
             cur = results[t]
-            for k in ("yagi_certified", "yagi_sha256", "gs_within_1e12"):
+            for k in ("yagi_certified", "yagi_sha256", "gs_within_1e12", "two_port_passive"):
                 assert cur[k] == base[k], f"Cross-backend mismatch on {k}: js={base[k]} vs {t}={cur[k]}"
             for fk in (
                 "dipole_r_in_ohm",
@@ -101,6 +105,10 @@ def main() -> int:
                 "yagi_directivity_dbi",
                 "yagi_fb_db",
                 "gs_unit_rel_diff",
+                "two_port_z12_re",
+                "two_port_z12_im",
+                "two_port_s21_db",
+                "two_port_recip_err",
             ):
                 assert abs(cur[fk] - base[fk]) < 1e-11, (
                     f"Float mismatch on {fk}: js={base[fk]} vs {t}={cur[fk]}"

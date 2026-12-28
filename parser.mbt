@@ -1058,7 +1058,9 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
             "conflicting ground specification: GE 1 (PEC ground) with GN -1 (free space)",
           ),
         )
-      _ => ()
+      (PecGroundImage, PerfectGround) => ()
+      (FreeSpace, FreeSpace) => ()
+      (FreeSpace, PerfectGround) => ()
     }
   } else {
     match ge_flag {
@@ -1082,4 +1084,173 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
     frequency: freq_card,
     pattern,
   })
+}
+
+///|
+fn decode_utf16_bytes(
+  data : Bytes,
+  big_endian : Bool,
+) -> Result[String, NecError] {
+  let len = data.length()
+  if (len - 2) % 2 != 0 {
+    return Err(
+      InvalidEncoding(
+        "UTF-16 byte stream has odd payload length (" +
+        (len - 2).to_string() +
+        " bytes)",
+      ),
+    )
+  }
+  let sb = StringBuilder(capacity=(len - 2) / 2)
+  let mut i = 2
+  while i < len {
+    let b0 = data[i].to_int()
+    let b1 = data[i + 1].to_int()
+    let cu = if big_endian { (b0 << 8) | b1 } else { b0 | (b1 << 8) }
+    if cu >= 0xD800 && cu <= 0xDBFF {
+      if i + 3 >= len {
+        return Err(InvalidEncoding("truncated UTF-16 high surrogate at EOF"))
+      }
+      let nb0 = data[i + 2].to_int()
+      let nb1 = data[i + 3].to_int()
+      let lo = if big_endian { (nb0 << 8) | nb1 } else { nb0 | (nb1 << 8) }
+      if lo < 0xDC00 || lo > 0xDFFF {
+        return Err(
+          InvalidEncoding("unpaired UTF-16 high surrogate in NEC-2 input"),
+        )
+      }
+      let cp = 0x10000 + (((cu - 0xD800) << 10) | (lo - 0xDC00))
+      sb.write_char(cp.unsafe_to_char())
+      i = i + 4
+    } else if cu >= 0xDC00 && cu <= 0xDFFF {
+      return Err(
+        InvalidEncoding("unexpected UTF-16 low surrogate in NEC-2 input"),
+      )
+    } else {
+      sb.write_char(cu.unsafe_to_char())
+      i = i + 2
+    }
+  }
+  Ok(sb.to_string())
+}
+
+///|
+fn decode_strict_utf8_bytes(
+  data : Bytes,
+  start : Int32,
+) -> Result[String, NecError] {
+  let len = data.length()
+  let sb = StringBuilder(capacity=len - start)
+  let mut i = start
+  while i < len {
+    let b0 = data[i].to_int()
+    if b0 < 0x80 {
+      sb.write_char(b0.unsafe_to_char())
+      i = i + 1
+    } else if b0 >= 0xC2 && b0 <= 0xDF {
+      if i + 1 >= len {
+        return Err(InvalidEncoding("truncated 2-byte UTF-8 sequence"))
+      }
+      let b1 = data[i + 1].to_int()
+      if (b1 & 0xC0) != 0x80 {
+        return Err(
+          InvalidEncoding(
+            "invalid UTF-8 continuation byte at offset " + (i + 1).to_string(),
+          ),
+        )
+      }
+      let cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F)
+      sb.write_char(cp.unsafe_to_char())
+      i = i + 2
+    } else if b0 >= 0xE0 && b0 <= 0xEF {
+      if i + 2 >= len {
+        return Err(InvalidEncoding("truncated 3-byte UTF-8 sequence"))
+      }
+      let b1 = data[i + 1].to_int()
+      let b2 = data[i + 2].to_int()
+      if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 {
+        return Err(
+          InvalidEncoding(
+            "invalid 3-byte UTF-8 continuation at offset " + i.to_string(),
+          ),
+        )
+      }
+      if b0 == 0xE0 && b1 < 0xA0 {
+        return Err(
+          InvalidEncoding(
+            "overlong 3-byte UTF-8 sequence at offset " + i.to_string(),
+          ),
+        )
+      }
+      if b0 == 0xED && b1 >= 0xA0 {
+        return Err(
+          InvalidEncoding(
+            "UTF-8 encoded surrogate codepoint at offset " + i.to_string(),
+          ),
+        )
+      }
+      let cp = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+      sb.write_char(cp.unsafe_to_char())
+      i = i + 3
+    } else if b0 >= 0xF0 && b0 <= 0xF4 {
+      if i + 3 >= len {
+        return Err(InvalidEncoding("truncated 4-byte UTF-8 sequence"))
+      }
+      let b1 = data[i + 1].to_int()
+      let b2 = data[i + 2].to_int()
+      let b3 = data[i + 3].to_int()
+      if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 {
+        return Err(
+          InvalidEncoding(
+            "invalid 4-byte UTF-8 continuation at offset " + i.to_string(),
+          ),
+        )
+      }
+      if (b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 > 0x8F) {
+        return Err(
+          InvalidEncoding(
+            "out-of-range 4-byte UTF-8 sequence at offset " + i.to_string(),
+          ),
+        )
+      }
+      let cp = ((b0 & 0x07) << 18) |
+        ((b1 & 0x3F) << 12) |
+        ((b2 & 0x3F) << 6) |
+        (b3 & 0x3F)
+      sb.write_char(cp.unsafe_to_char())
+      i = i + 4
+    } else {
+      return Err(
+        InvalidEncoding("invalid UTF-8 lead byte at offset " + i.to_string()),
+      )
+    }
+  }
+  Ok(sb.to_string())
+}
+
+///|
+/// Pure-MoonBit fail-closed NEC-2 byte parser supporting UTF-8 (with or without BOM),
+/// UTF-16 LE BOM (`0xFF 0xFE`), UTF-16 BE BOM (`0xFE 0xFF`), CRLF/LF, and Fortran `D` exponents.
+/// Rejects invalid UTF-8 sequences, overlong encodings, UTF-8 surrogates, and odd-length UTF-16 streams.
+pub fn parse_nec_bytes(data : Bytes) -> Result[NecDeck, NecError] {
+  let len = data.length()
+  if len == 0 {
+    return Err(EmptyInput)
+  }
+  let text_res : Result[String, NecError] = if len >= 3 &&
+    data[0].to_int() == 0xEF &&
+    data[1].to_int() == 0xBB &&
+    data[2].to_int() == 0xBF {
+    decode_strict_utf8_bytes(data, 3)
+  } else if len >= 2 && data[0].to_int() == 0xFF && data[1].to_int() == 0xFE {
+    decode_utf16_bytes(data, false)
+  } else if len >= 2 && data[0].to_int() == 0xFE && data[1].to_int() == 0xFF {
+    decode_utf16_bytes(data, true)
+  } else {
+    decode_strict_utf8_bytes(data, 0)
+  }
+  match text_res {
+    Ok(text) => parse_nec(text)
+    Err(e) => Err(e)
+  }
 }

@@ -1,0 +1,12 @@
+CM 2-Element Coupled Quadrature Phased Dipole Array (d=0.25m, 0/-90 deg end-fire +X)
+CM Verifies 2-port mutual impedance Z12, Lorentz reciprocity |Z12-Z21|, and Touchstone .s2p export
+CE
+GW 1 15 -0.125 0 -0.239 -0.125 0 0.239 0.001
+GW 2 15 0.125 0 -0.239 0.125 0 0.239 0.001
+GE 0
+GN -1
+EX 0 1 8 0 1 0
+EX 0 2 8 0 0 -1
+FR 0 5 0 0 279.792458 10
+RP 0 37 37 1000 0 0 5 10
+EN

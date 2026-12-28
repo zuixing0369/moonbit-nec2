@@ -248,3 +248,57 @@ pub fn fixture_dipole_scaled_inches() -> NecDeck {
     }),
   }
 }
+
+///|
+/// Built-in Fixture 7: Coupled 2-element quadrature phased dipole array
+/// (`d = 0.25 lambda = 0.25 m` along X, `L = 0.478 m`, `a = 1 mm`, 15 segs/element,
+/// 90-degree progressive phase shift `V1 = 1+0j`, `V2 = 0-1j` producing an end-fire
+/// cardioid beam along `+X` and enabling exact 2-port mutual impedance `Z12` & `.s2p` export).
+pub fn fixture_phased_array_2el() -> NecDeck {
+  {
+    comments: [
+      "2-Element Coupled Quadrature Phased Dipole Array (d=0.25m, 0/-90 deg end-fire +X)",
+      "Verifies 2-port mutual impedance Z12, Lorentz reciprocity |Z12-Z21|, and Touchstone .s2p export",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 15,
+        x1: -0.125,
+        y1: 0.0,
+        z1: -0.239,
+        x2: -0.125,
+        y2: 0.0,
+        z2: 0.239,
+        radius: 0.001,
+      }),
+      Gw({
+        tag: 2,
+        segments: 15,
+        x1: 0.125,
+        y1: 0.0,
+        z1: -0.239,
+        x2: 0.125,
+        y2: 0.0,
+        z2: 0.239,
+        radius: 0.001,
+      }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [
+      { tag: 1, segment: 8, voltage_re: 1.0, voltage_im: 0.0, },
+      { tag: 2, segment: 8, voltage_re: 0.0, voltage_im: -1.0, },
+    ],
+    loads: [],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 5, start_mhz: 279.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}

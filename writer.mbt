@@ -261,3 +261,53 @@ pub fn export_touchstone_s1p(
   }
   sb.to_string()
 }
+
+///|
+/// Export a solved 2-port coupled antenna network sweep as an industry-standard
+/// Touchstone 1.0 `.s2p` file (`# MHZ S RI R <z0>`, columns `f S11 S21 S12 S22`),
+/// directly interoperable with MoonBit RF Touchstone parsers.
+pub fn export_touchstone_s2p(net : TwoPortNetworkResult) -> String {
+  let sb = StringBuilder(capacity=768)
+  sb.write_string(
+    "! Touchstone 1.0 S2P exported by moonbit-nec2 (moonport/nec2@0.1.0)\n",
+  )
+  sb.write_string("! Antenna: ")
+  sb.write_string(net.deck_title)
+  sb.write_char('\n')
+  sb.write_string("! Port 1: tag ")
+  sb.write_string(net.port1_tag.to_string())
+  sb.write_string(" seg ")
+  sb.write_string(net.port1_segment.to_string())
+  sb.write_string(" | Port 2: tag ")
+  sb.write_string(net.port2_tag.to_string())
+  sb.write_string(" seg ")
+  sb.write_string(net.port2_segment.to_string())
+  sb.write_char('\n')
+  sb.write_string("! Canonical Deck SHA-256: ")
+  sb.write_string(net.canonical_sha256_hex)
+  sb.write_char('\n')
+  sb.write_string("# MHZ S RI R ")
+  sb.write_string(fmt_num(net.z0_ohm))
+  sb.write_char('\n')
+  for pt in net.points {
+    sb.write_string(fmt_num(pt.freq_mhz))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s11.re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s11.im))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s21.re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s21.im))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s12.re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s12.im))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s22.re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(pt.s22.im))
+    sb.write_char('\n')
+  }
+  sb.to_string()
+}

@@ -1,8 +1,22 @@
 ///|
+fn encode_utf16_le_with_bom(s : String) -> Bytes {
+  let out : Array[Byte] = [b'\xFF', b'\xFE']
+  let mut i = 0
+  while i < s.length() {
+    let cu = s[i].to_int()
+    out.push((cu & 0xFF).to_byte())
+    out.push(((cu >> 8) & 0xFF).to_byte())
+    i = i + 1
+  }
+  Bytes::from_array(out)
+}
+
+///|
 fn main {
   let dip_deck = @nec2.fixture_halfwave_dipole()
   let dip_text = @nec2.serialize_nec(dip_deck)
-  let dip_parsed = match @nec2.parse_nec(dip_text) {
+  let dip_utf16_bytes = encode_utf16_le_with_bom(dip_text)
+  let dip_parsed = match @nec2.parse_nec_bytes(dip_utf16_bytes) {
     Ok(d) => d
     Err(e) => {
       println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
@@ -31,7 +45,7 @@ fn main {
       return
     }
   }
-  let yagi_cert = match @nec2.audit_nec(@nec2.fixture_yagi_3el()) {
+  let yagi_cert = match @nec2.audit_simulation(yagi_sim) {
     Ok(c) => c
     Err(e) => {
       println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
@@ -52,9 +66,19 @@ fn main {
       return
     }
   }
+  let two_port = match
+    @nec2.solve_two_port_network(@nec2.fixture_phased_array_2el()) {
+    Ok(n) => n
+    Err(e) => {
+      println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
+      return
+    }
+  }
 
   let yagi_center = yagi_sim.solutions[yagi_sim.solutions.length() / 2]
+  let tp_mid = two_port.points[two_port.points.length() / 2]
   let s1p = @nec2.export_touchstone_s1p(yagi_sim)
+  let s2p = @nec2.export_touchstone_s2p(two_port)
   let polar_svg = @nec2.render_polar_pattern_svg(yagi_sim)
   let smith_svg = @nec2.render_smith_chart_svg(yagi_sim)
   let vswr_svg = @nec2.render_vswr_sweep_svg(yagi_sim)
@@ -82,7 +106,13 @@ fn main {
     "yagi_sha256": ToJson::to_json(yagi_cert.canonical_sha256_hex),
     "gs_unit_rel_diff": ToJson::to_json(gs_diff.z_in_max_rel_diff),
     "gs_within_1e12": ToJson::to_json(gs_diff.within_tolerance),
+    "two_port_z12_re": ToJson::to_json(tp_mid.z12.re),
+    "two_port_z12_im": ToJson::to_json(tp_mid.z12.im),
+    "two_port_s21_db": ToJson::to_json(tp_mid.s21_db),
+    "two_port_recip_err": ToJson::to_json(two_port.max_z_reciprocity_err),
+    "two_port_passive": ToJson::to_json(two_port.is_passive),
     "s1p_len": ToJson::to_json(s1p.length()),
+    "s2p_len": ToJson::to_json(s2p.length()),
     "polar_svg_len": ToJson::to_json(polar_svg.length()),
     "smith_svg_len": ToJson::to_json(smith_svg.length()),
     "vswr_svg_len": ToJson::to_json(vswr_svg.length()),

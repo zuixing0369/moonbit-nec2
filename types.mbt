@@ -85,6 +85,8 @@ pub(all) enum NecError {
   NoExcitation
   /// Dense complex MoM impedance matrix is singular at pivot index `row`.
   SingularMatrix(Int32)
+  /// Invalid UTF-8 or UTF-16 byte encoding (`detail`).
+  InvalidEncoding(String)
   /// Invalid runtime API or audit parameter.
   InvalidParameter(String)
 }
@@ -136,6 +138,7 @@ pub fn NecError::message(self : NecError) -> String {
     NoExcitation => "NEC-2 deck defines no excitation (EX) source"
     SingularMatrix(row) =>
       "Singular complex MoM impedance matrix at pivot row " + row.to_string()
+    InvalidEncoding(msg) => "Invalid byte encoding: " + msg
     InvalidParameter(msg) => "Invalid parameter: " + msg
   }
 }
@@ -538,4 +541,53 @@ pub(all) struct NecDiffReport {
   fb_delta_db : Double
   resonant_freq_shift_mhz : Double
   within_tolerance : Bool
+}
+
+///|
+/// Full 2-port mutual admittance `[Y]`, mutual impedance `[Z]`, and scattering `[S]`
+/// network parameters at one frequency for a coupled two-port wire antenna array.
+#derive(Debug, Eq, ToJson)
+pub(all) struct TwoPortPoint {
+  freq_mhz : Double
+  z0_ohm : Double
+  y11 : Complex
+  y12 : Complex
+  y21 : Complex
+  y22 : Complex
+  z11 : Complex
+  z12 : Complex
+  z21 : Complex
+  z22 : Complex
+  s11 : Complex
+  s12 : Complex
+  s21 : Complex
+  s22 : Complex
+  s11_db : Double
+  s21_db : Double
+  s12_db : Double
+  s22_db : Double
+  z_reciprocity_err : Double
+  s_reciprocity_err : Double
+  passivity_col1 : Double
+  passivity_col2 : Double
+  linear_residual_rel : Double
+}
+
+///|
+/// Multi-frequency 2-port coupled antenna network solution (ready for `.s2p` Touchstone export).
+#derive(Debug, Eq, ToJson)
+pub(all) struct TwoPortNetworkResult {
+  deck_title : String
+  canonical_sha256_hex : String
+  z0_ohm : Double
+  port1_tag : Int32
+  port1_segment : Int32
+  port1_global : Int32
+  port2_tag : Int32
+  port2_segment : Int32
+  port2_global : Int32
+  points : Array[TwoPortPoint]
+  max_z_reciprocity_err : Double
+  max_s_reciprocity_err : Double
+  is_passive : Bool
 }

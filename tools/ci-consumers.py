@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production CLI contract & boundary test suite for tools/nec2.cjs (29 real subprocess checks)."""
+"""Production CLI contract & boundary test suite for tools/nec2.cjs (33 real subprocess checks)."""
 
 from __future__ import annotations
 
@@ -30,10 +30,10 @@ def run_cli(args, cwd: Path = ROOT, stdin_bytes: bytes | None = None):
 def main() -> int:
     checks = 0
 
-    # 1. --help exits 0 with schema and all 9 subcommands
+    # 1. --help exits 0 with schema and all 11 subcommands
     rc, out, _ = run_cli(["--help"])
     assert rc == 0 and "moonbit.nec2.v1" in out and "--exclusive" in out and "render-html" in out
-    for sub in ("inspect", "solve", "sweep", "pattern", "s1p", "audit", "diff", "render-svg", "render-html"):
+    for sub in ("inspect", "solve", "sweep", "pattern", "s1p", "two-port", "s2p", "audit", "diff", "render-svg", "render-html"):
         assert sub in out
     checks += 1
 
@@ -227,6 +227,37 @@ def main() -> int:
         rc1, _, _ = run_cli(["inspect", str(tdp / "nonexistent.nec")])
         rc2, _, _ = run_cli(["inspect", "--exclusive", str(EX / "dipole_halfwave.nec")])
         assert rc1 == 2 and rc2 == 2
+        checks += 1
+
+        # 30. two-port mutual impedance & Lorentz reciprocity on 2-element phased array
+        rc, out, _ = run_cli(["two-port", "--z0", "50", str(EX / "phased_array_2el.nec")])
+        assert rc == 0
+        tp_net = json.loads(out)["network"]
+        assert tp_net["is_passive"] is True
+        assert tp_net["max_z_reciprocity_err"] < 1e-12
+        assert tp_net["max_s_reciprocity_err"] < 1e-12
+        assert len(tp_net["points"]) == 5
+        checks += 1
+
+        # 31. s2p Touchstone 1.0 export with --out --exclusive
+        s2p_file = tdp / "phased_array.s2p"
+        rc, out, _ = run_cli(["s2p", "--z0", "50", "--out", str(s2p_file), "--exclusive", str(EX / "phased_array_2el.nec")])
+        assert rc == 0 and s2p_file.is_file()
+        s2p_txt = s2p_file.read_text(encoding="utf-8")
+        assert "# MHZ S RI R 50" in s2p_txt and "299.792458" in s2p_txt
+        data_rows = [ln.split() for ln in s2p_txt.splitlines() if ln.strip() and not ln.startswith(("!", "#"))]
+        assert len(data_rows) == 5 and all(len(r) == 9 for r in data_rows)
+        assert json.loads(out)["max_z_reciprocity_err"] < 1e-12
+        checks += 1
+
+        # 32. s2p to stdout on 2-element phased array
+        rc, out, _ = run_cli(["s2p", str(EX / "phased_array_2el.nec")])
+        assert rc == 0 and "# MHZ S RI R 50" in out
+        checks += 1
+
+        # 33. two-port fails closed with exit 2 on single-port dipole deck
+        rc, out, _ = run_cli(["two-port", str(EX / "dipole_halfwave.nec")])
+        assert rc == 2 and json.loads(out)["ok"] is False
         checks += 1
 
     print(f"PASS All {checks}/{checks} CLI consumer contract tests verified via tools/nec2.cjs")

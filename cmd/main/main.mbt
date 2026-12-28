@@ -139,4 +139,29 @@ fn main {
         d.within_tolerance.to_string(),
       )
   }
+
+  // 6. Coupled 2-element phased array: mutual impedance Z12, Lorentz reciprocity & .s2p
+  let arr = @nec2.fixture_phased_array_2el()
+  match @nec2.solve_two_port_network(arr) {
+    Err(e) => println("Two-port error: " + e.message())
+    Ok(net) => {
+      let mid = net.points[net.points.length() / 2]
+      println(
+        "[6] 2-El Phased Array Two-Port (" +
+        mid.freq_mhz.to_string() +
+        " MHz): Z11 = " +
+        mid.z11.re.to_string() +
+        " + j" +
+        mid.z11.im.to_string() +
+        " | Z12 = " +
+        mid.z12.re.to_string() +
+        " + j" +
+        mid.z12.im.to_string() +
+        " | |S21| = " +
+        mid.s21_db.to_string() +
+        " dB | recip_err = " +
+        net.max_z_reciprocity_err.to_string(),
+      )
+    }
+  }
 }

@@ -381,3 +381,57 @@ pub fn render_html_json(
   }
   out.stringify()
 }
+
+///|
+/// Solve 2-port mutual admittance `[Y]`, mutual impedance `[Z]`, and scattering `[S]`
+/// parameter matrices across the frequency sweep for a 2-port coupled antenna deck.
+#export_name("two_port_json")
+pub fn two_port_json(text : String, z0_ohm : Double) -> String {
+  let out : Json = match @nec2.parse_nec(text) {
+    Err(e) => error_envelope(e)
+    Ok(deck) => {
+      let z0 = if z0_ohm > 0.0 { z0_ohm } else { @nec2.DEFAULT_Z0_OHM }
+      match @nec2.solve_two_port_network(deck, z0_ohm=z0) {
+        Err(e) => error_envelope(e)
+        Ok(net) =>
+          {
+            "ok": ToJson::to_json(true),
+            "schema": ToJson::to_json(SCHEMA_V1),
+            "network": ToJson::to_json(net),
+          }
+      }
+    }
+  }
+  out.stringify()
+}
+
+///|
+/// Export a Touchstone 1.0 `.s2p` 2-port reflection & mutual-coupling file (`# MHZ S RI R <z0>`).
+#export_name("export_s2p_json")
+pub fn export_s2p_json(text : String, z0_ohm : Double) -> String {
+  let out : Json = match @nec2.parse_nec(text) {
+    Err(e) => error_envelope(e)
+    Ok(deck) => {
+      let z0 = if z0_ohm > 0.0 { z0_ohm } else { @nec2.DEFAULT_Z0_OHM }
+      match @nec2.solve_two_port_network(deck, z0_ohm=z0) {
+        Err(e) => error_envelope(e)
+        Ok(net) => {
+          let s2p = @nec2.export_touchstone_s2p(net)
+          {
+            "ok": ToJson::to_json(true),
+            "schema": ToJson::to_json(SCHEMA_V1),
+            "title": ToJson::to_json(net.deck_title),
+            "z0_ohm": ToJson::to_json(z0),
+            "freq_count": ToJson::to_json(net.points.length()),
+            "max_z_reciprocity_err": ToJson::to_json(net.max_z_reciprocity_err),
+            "max_s_reciprocity_err": ToJson::to_json(net.max_s_reciprocity_err),
+            "is_passive": ToJson::to_json(net.is_passive),
+            "canonical_sha256_hex": ToJson::to_json(net.canonical_sha256_hex),
+            "s2p": ToJson::to_json(s2p),
+          }
+        }
+      }
+    }
+  }
+  out.stringify()
+}

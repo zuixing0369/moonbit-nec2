@@ -434,32 +434,17 @@ pub fn solve_nec_at_freq(
 }
 
 ///|
-fn solve_mesh_at_freq(
+
+///|
+fn assemble_mom_matrix(
   deck : NecDeck,
   mesh : WireMesh,
   bases : Array[Array[BasisPiece]],
-  freq_mhz : Double,
-  z0_ohm : Double,
-) -> Result[FrequencySolution, NecError] {
+  freq_hz : Double,
+) -> Result[(Array[Complex], Array[Complex], Double), NecError] {
   let n = mesh.segments.length()
-  let freq_hz = freq_mhz * 1.0e6
-  let wavelength_m = C0_M_PER_S / freq_hz
-  let k = 2.0 * PI / wavelength_m
+  let k = 2.0 * PI * freq_hz / C0_M_PER_S
 
-  // Resolve excitations into RHS vector V
-  let rhs : Array[Complex] = Array::make(n, c_zero())
-  let feed_indices : Array[(ExcitationCard, Int32)] = []
-  for ex in deck.excitations {
-    let seg_idx = match resolve_segment_index(mesh, ex.tag, ex.segment) {
-      Ok(idx) => idx
-      Err(e) => return Err(e)
-    }
-    let v = c_new(ex.voltage_re, ex.voltage_im)
-    rhs[seg_idx] = c_add(rhs[seg_idx], v)
-    feed_indices.push((ex, seg_idx))
-  }
-
-  // Resolve loads into diagonal load array Z_load
   let z_load : Array[Complex] = Array::make(n, c_zero())
   for ld in deck.loads {
     let target_indices = match
@@ -476,7 +461,6 @@ fn solve_mesh_at_freq(
     }
   }
 
-  // Assemble symmetric Galerkin MoM impedance matrix [Z]
   let z_mat : Array[Complex] = Array::make(n * n, c_zero())
   let mut max_z_abs = 0.0
   let mut m = 0
@@ -508,7 +492,6 @@ fn solve_mesh_at_freq(
     m = m + 1
   }
 
-  // Verify matrix symmetry metric (Reciprocity: Z_mn == Z_nm)
   let mut max_sym_diff = 0.0
   let mut r = 0
   while r < n {
@@ -526,6 +509,40 @@ fn solve_mesh_at_freq(
     max_sym_diff / max_z_abs
   } else {
     0.0
+  }
+  Ok((z_mat, z_load, matrix_symmetry_err))
+}
+
+///|
+fn solve_mesh_at_freq(
+  deck : NecDeck,
+  mesh : WireMesh,
+  bases : Array[Array[BasisPiece]],
+  freq_mhz : Double,
+  z0_ohm : Double,
+) -> Result[FrequencySolution, NecError] {
+  let n = mesh.segments.length()
+  let freq_hz = freq_mhz * 1.0e6
+  let wavelength_m = C0_M_PER_S / freq_hz
+  let k = 2.0 * PI / wavelength_m
+
+  // Resolve excitations into RHS vector V
+  let rhs : Array[Complex] = Array::make(n, c_zero())
+  let feed_indices : Array[(ExcitationCard, Int32)] = []
+  for ex in deck.excitations {
+    let seg_idx = match resolve_segment_index(mesh, ex.tag, ex.segment) {
+      Ok(idx) => idx
+      Err(e) => return Err(e)
+    }
+    let v = c_new(ex.voltage_re, ex.voltage_im)
+    rhs[seg_idx] = c_add(rhs[seg_idx], v)
+    feed_indices.push((ex, seg_idx))
+  }
+
+  let (z_mat, z_load, matrix_symmetry_err) = match
+    assemble_mom_matrix(deck, mesh, bases, freq_hz) {
+    Ok(tup) => tup
+    Err(e) => return Err(e)
   }
 
   // Solve [Z][I] = [V] via pivoted complex LU
@@ -712,5 +729,186 @@ pub fn simulate_nec(
     min_vswr,
     min_vswr_freq_mhz: min_vswr_freq,
     max_gain_dbi: max_gain,
+  })
+}
+
+///|
+fn mag_to_db20(v : Complex) -> Double {
+  let m = c_abs(v)
+  if m <= 1.0e-15 {
+    -300.0
+  } else {
+    20.0 * @math.log10(m)
+  }
+}
+
+///|
+/// Solve the full 2-port mutual admittance `[Y]`, open-circuit mutual impedance `[Z]`,
+/// and scattering `[S]` parameter matrices across the deck's `FR` sweep for any NEC-2
+/// antenna deck defining two distinct `EX 0` ports (e.g., coupled 2-element arrays).
+/// Independently computes Lorentz reciprocity (`|Z12 - Z21| / max(|Z11|, |Z22|)`) and passivity.
+pub fn solve_two_port_network(
+  deck : NecDeck,
+  z0_ohm~ : Double = DEFAULT_Z0_OHM,
+) -> Result[TwoPortNetworkResult, NecError] {
+  if z0_ohm <= 0.0 || z0_ohm.is_nan() || z0_ohm.is_inf() {
+    return Err(InvalidParameter("z0_ohm must be strictly positive and finite"))
+  }
+  if deck.excitations.length() < 2 {
+    return Err(
+      InvalidExcitation(
+        0,
+        "solve_two_port_network requires at least 2 EX ports; found " +
+        deck.excitations.length().to_string(),
+      ),
+    )
+  }
+  let mesh = match build_wire_mesh(deck) {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let ex1 = deck.excitations[0]
+  let ex2 = deck.excitations[1]
+  let p1 = match resolve_segment_index(mesh, ex1.tag, ex1.segment) {
+    Ok(idx) => idx
+    Err(e) => return Err(e)
+  }
+  let p2 = match resolve_segment_index(mesh, ex2.tag, ex2.segment) {
+    Ok(idx) => idx
+    Err(e) => return Err(e)
+  }
+  if p1 == p2 {
+    return Err(
+      InvalidExcitation(
+        0, "two-port network requires two distinct excitation segments",
+      ),
+    )
+  }
+
+  let n = mesh.segments.length()
+  let bases = build_basis_functions(mesh)
+  let freqs = deck.frequency.frequencies_mhz()
+  let z0c = c_new(z0_ohm, 0.0)
+  let points : Array[TwoPortPoint] = []
+  let mut max_z_recip = 0.0
+  let mut max_s_recip = 0.0
+  let mut is_passive = true
+
+  let rhs1 : Array[Complex] = Array::make(n, c_zero())
+  rhs1[p1] = c_one()
+  let rhs2 : Array[Complex] = Array::make(n, c_zero())
+  rhs2[p2] = c_one()
+
+  for freq_mhz in freqs {
+    let freq_hz = freq_mhz * 1.0e6
+    let (z_mat, _, _) = match assemble_mom_matrix(deck, mesh, bases, freq_hz) {
+      Ok(tup) => tup
+      Err(e) => return Err(e)
+    }
+    let i1 = match solve_complex_linear(n, z_mat, rhs1) {
+      Ok(sol) => sol
+      Err(e) => return Err(e)
+    }
+    let i2 = match solve_complex_linear(n, z_mat, rhs2) {
+      Ok(sol) => sol
+      Err(e) => return Err(e)
+    }
+    let res1 = complex_residual_rel(n, z_mat, i1, rhs1)
+    let res2 = complex_residual_rel(n, z_mat, i2, rhs2)
+    let linear_residual_rel = if res1 >= res2 { res1 } else { res2 }
+
+    // Short-circuit admittance matrix [Y]
+    let y11 = i1[p1]
+    let y21 = i1[p2]
+    let y12 = i2[p1]
+    let y22 = i2[p2]
+
+    // Open-circuit mutual impedance matrix [Z] = [Y]^{-1}
+    let det_y = c_sub(c_mul(y11, y22), c_mul(y12, y21))
+    if c_abs(det_y) <= 1.0e-30 {
+      return Err(SingularMatrix(p1))
+    }
+    let z11 = c_div(y22, det_y)
+    let z12 = c_div(c_neg(y12), det_y)
+    let z21 = c_div(c_neg(y21), det_y)
+    let z22 = c_div(y11, det_y)
+
+    // 2-port scattering matrix [S] referenced to Z0
+    let z11p = c_add(z11, z0c)
+    let z22p = c_add(z22, z0c)
+    let z11m = c_sub(z11, z0c)
+    let z22m = c_sub(z22, z0c)
+    let z12z21 = c_mul(z12, z21)
+    let delta_s = c_sub(c_mul(z11p, z22p), z12z21)
+    if c_abs(delta_s) <= 1.0e-30 {
+      return Err(SingularMatrix(p2))
+    }
+    let s11 = c_div(c_sub(c_mul(z11m, z22p), z12z21), delta_s)
+    let s22 = c_div(c_sub(c_mul(z11p, z22m), z12z21), delta_s)
+    let s12 = c_div(c_scale(2.0 * z0_ohm, z12), delta_s)
+    let s21 = c_div(c_scale(2.0 * z0_ohm, z21), delta_s)
+
+    let z_ref = if c_abs(z11) >= c_abs(z22) { c_abs(z11) } else { c_abs(z22) }
+    let z_reciprocity_err = if z_ref > 1.0e-30 {
+      c_abs(c_sub(z12, z21)) / z_ref
+    } else {
+      c_abs(c_sub(z12, z21))
+    }
+    let s_reciprocity_err = c_abs(c_sub(s12, s21))
+    let passivity_col1 = c_abs2(s11) + c_abs2(s21)
+    let passivity_col2 = c_abs2(s12) + c_abs2(s22)
+
+    if z_reciprocity_err > max_z_recip {
+      max_z_recip = z_reciprocity_err
+    }
+    if s_reciprocity_err > max_s_recip {
+      max_s_recip = s_reciprocity_err
+    }
+    if passivity_col1 > 1.0001 || passivity_col2 > 1.0001 {
+      is_passive = false
+    }
+
+    points.push({
+      freq_mhz,
+      z0_ohm,
+      y11,
+      y12,
+      y21,
+      y22,
+      z11,
+      z12,
+      z21,
+      z22,
+      s11,
+      s12,
+      s21,
+      s22,
+      s11_db: mag_to_db20(s11),
+      s21_db: mag_to_db20(s21),
+      s12_db: mag_to_db20(s12),
+      s22_db: mag_to_db20(s22),
+      z_reciprocity_err,
+      s_reciprocity_err,
+      passivity_col1,
+      passivity_col2,
+      linear_residual_rel,
+    })
+  }
+
+  let canonical = serialize_nec(deck)
+  Ok({
+    deck_title: deck.title(),
+    canonical_sha256_hex: sha256_string_hex(canonical),
+    z0_ohm,
+    port1_tag: ex1.tag,
+    port1_segment: ex1.segment,
+    port1_global: p1,
+    port2_tag: ex2.tag,
+    port2_segment: ex2.segment,
+    port2_global: p2,
+    points,
+    max_z_reciprocity_err: max_z_recip,
+    max_s_reciprocity_err: max_s_recip,
+    is_passive,
   })
 }

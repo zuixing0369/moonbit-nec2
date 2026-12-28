@@ -7,6 +7,7 @@ fn main {
     ("dipole_loaded_copper", @nec2.fixture_loaded_copper_dipole()),
     ("dipole_scaled_cm", @nec2.fixture_dipole_scaled_cm()),
     ("dipole_scaled_inches", @nec2.fixture_dipole_scaled_inches()),
+    ("phased_array_2el", @nec2.fixture_phased_array_2el()),
   ]
   for pair in fixtures {
     let name = pair.0
@@ -24,6 +25,33 @@ fn main {
             )
           Ok(cert) => {
             let rep = sim.solutions[sim.solutions.length() / 2]
+            let two_port_json : Json = if deck.excitations.length() >= 2 {
+              match @nec2.solve_two_port_network(deck) {
+                Ok(net) => {
+                  let tp = net.points[net.points.length() / 2]
+                  {
+                    "z11": ToJson::to_json(tp.z11),
+                    "z12": ToJson::to_json(tp.z12),
+                    "z21": ToJson::to_json(tp.z21),
+                    "z22": ToJson::to_json(tp.z22),
+                    "s11": ToJson::to_json(tp.s11),
+                    "s12": ToJson::to_json(tp.s12),
+                    "s21": ToJson::to_json(tp.s21),
+                    "s22": ToJson::to_json(tp.s22),
+                    "max_z_reciprocity_err": ToJson::to_json(
+                      net.max_z_reciprocity_err,
+                    ),
+                    "max_s_reciprocity_err": ToJson::to_json(
+                      net.max_s_reciprocity_err,
+                    ),
+                    "is_passive": ToJson::to_json(net.is_passive),
+                  }
+                }
+                Err(e) => { "error": ToJson::to_json(e.message()) }
+              }
+            } else {
+              Json::null()
+            }
             let row : Json = {
               "fixture": ToJson::to_json(name),
               "certified": ToJson::to_json(cert.certified),
@@ -42,6 +70,7 @@ fn main {
               "poynting_rel_error": ToJson::to_json(cert.poynting_rel_error),
               "linear_residual_rel": ToJson::to_json(cert.linear_residual_rel),
               "canonical_sha256_hex": ToJson::to_json(cert.canonical_sha256_hex),
+              "two_port": two_port_json,
             }
             println(row.stringify())
           }

@@ -44,8 +44,20 @@ pub fn audit_simulation(
   }
 
   for sol in sim.solutions {
-    if sol.poynting_rel_error > worst_poynting {
-      worst_poynting = sol.poynting_rel_error
+    // Independently recompute Poynting balance and radiation efficiency from raw powers
+    // so tampering with p_in_w, p_rad_w, or p_loss_w is always detected (anti-illusion).
+    let recomputed_poynting = if sol.p_in_w.abs() > 1.0e-30 {
+      (sol.p_in_w - (sol.p_rad_w + sol.p_loss_w)).abs() / sol.p_in_w.abs()
+    } else {
+      (sol.p_in_w - (sol.p_rad_w + sol.p_loss_w)).abs()
+    }
+    let eff_poynting = if recomputed_poynting >= sol.poynting_rel_error {
+      recomputed_poynting
+    } else {
+      sol.poynting_rel_error
+    }
+    if eff_poynting > worst_poynting {
+      worst_poynting = eff_poynting
     }
     if sol.linear_residual_rel > worst_residual {
       worst_residual = sol.linear_residual_rel
@@ -66,6 +78,17 @@ pub fn audit_simulation(
     if sol.p_loss_w < min_p_loss {
       min_p_loss = sol.p_loss_w
     }
+    let recomputed_eff = if sol.p_in_w > 0.0 {
+      sol.p_rad_w / sol.p_in_w
+    } else {
+      0.0
+    }
+    if recomputed_eff < min_eff {
+      min_eff = recomputed_eff
+    }
+    if recomputed_eff > max_eff {
+      max_eff = recomputed_eff
+    }
     if sol.radiation_efficiency < min_eff {
       min_eff = sol.radiation_efficiency
     }
@@ -78,8 +101,18 @@ pub fn audit_simulation(
       sol.p_rad_w.is_inf() ||
       sol.p_loss_w.is_nan() ||
       sol.p_loss_w.is_inf() ||
+      sol.poynting_rel_error.is_nan() ||
+      sol.poynting_rel_error.is_inf() ||
+      sol.linear_residual_rel.is_nan() ||
+      sol.linear_residual_rel.is_inf() ||
+      sol.matrix_symmetry_err.is_nan() ||
+      sol.matrix_symmetry_err.is_inf() ||
+      sol.radiation_efficiency.is_nan() ||
+      sol.radiation_efficiency.is_inf() ||
       sol.primary_feed.r_in_ohm.is_nan() ||
-      sol.primary_feed.x_in_ohm.is_nan() {
+      sol.primary_feed.r_in_ohm.is_inf() ||
+      sol.primary_feed.x_in_ohm.is_nan() ||
+      sol.primary_feed.x_in_ohm.is_inf() {
       all_finite = false
     }
   }

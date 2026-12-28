@@ -275,21 +275,41 @@ def solve_oracle(deck: dict) -> dict:
             Z[idx, idx] += zl
             z_load[idx] += zl
 
-    # Excitation
+    # Excitation (supports single and multi-port phased arrays)
     V = np.zeros(N, dtype=np.complex128)
-    feed_idx = 0
-    v0 = 1.0 + 0j
+    feeds = []
     for etag, eseg, v in deck["excitations"]:
         t_list = [i for i, seg in enumerate(segs) if etag == 0 or seg[0] == etag]
-        feed_idx = t_list[eseg - 1]
-        v0 = v
-        V[feed_idx] += v
+        fidx = t_list[eseg - 1]
+        feeds.append((fidx, v))
+        V[fidx] += v
 
     # Independent SciPy LU solver
     I = linalg.solve(Z, V)
-    Zin = v0 / I[feed_idx]
-    Pin = 0.5 * float(np.real(v0 * np.conj(I[feed_idx])))
+    primary_idx, primary_v = feeds[0]
+    Zin = primary_v / I[primary_idx]
+    Pin = sum(0.5 * float(np.real(v * np.conj(I[fidx]))) for fidx, v in feeds)
     Ploss = 0.5 * float(np.sum((np.abs(I) ** 2) * np.real(z_load)))
+
+    # Optional independent 2-port [Y], [Z], [S] calculation when deck has >= 2 ports
+    two_port = None
+    if len(feeds) >= 2:
+        p1, p2 = feeds[0][0], feeds[1][0]
+        e1 = np.zeros(N, dtype=np.complex128)
+        e1[p1] = 1.0
+        e2 = np.zeros(N, dtype=np.complex128)
+        e2[p2] = 1.0
+        I1 = linalg.solve(Z, e1)
+        I2 = linalg.solve(Z, e2)
+        Y = np.array([[I1[p1], I2[p1]], [I1[p2], I2[p2]]], dtype=np.complex128)
+        Zp = linalg.inv(Y)
+        Z0 = 50.0
+        Id = np.eye(2, dtype=np.complex128)
+        Sp = (Zp - Z0 * Id) @ linalg.inv(Zp + Z0 * Id)
+        two_port = {
+            "z11": Zp[0, 0], "z12": Zp[0, 1], "z21": Zp[1, 0], "z22": Zp[1, 1],
+            "s11": Sp[0, 0], "s12": Sp[0, 1], "s21": Sp[1, 0], "s22": Sp[1, 1],
+        }
 
     # Far-field exact closed-form moment & 24-pt GL spherical integral
     def eval_U(theta, phi):
@@ -362,6 +382,7 @@ def solve_oracle(deck: dict) -> dict:
         "fb_db": fb_db,
         "efficiency": eff,
         "poynting_rel_error": poynting_err,
+        "two_port": two_port,
     }
 
 
@@ -384,7 +405,7 @@ def run_moonbit_suite(target: str) -> dict[str, dict]:
         if ln.strip().startswith("{"):
             row = json.loads(ln)
             out[row["fixture"]] = row
-    assert len(out) == 6, f"Expected 6 fixtures from {target}, got {len(out)}"
+    assert len(out) == 7, f"Expected 7 fixtures from {target}, got {len(out)}"
     return out
 
 
@@ -410,11 +431,13 @@ def main() -> int:
                 assert drift < 1e-11, f"3-backend mismatch on {fx}.{k}: js={base[k]} vs {t}={cur[k]}"
     print(f"PASS 3-backend parity (JS vs Wasm-GC vs Native): max drift = {max_backend_drift:.2e}")
 
-    # 4. Run independent Python + NumPy/SciPy oracle across all 6 .nec fixtures
+    # 4. Run independent Python + NumPy/SciPy oracle across all 7 .nec fixtures
     max_z_rel = 0.0
     max_d_abs = 0.0
     max_fb_abs = 0.0
     max_eff_abs = 0.0
+    max_2p_z_rel = 0.0
+    max_2p_s_abs = 0.0
     fixture_files = [
         ("dipole_halfwave", EX / "dipole_halfwave.nec"),
         ("monopole_pec", EX / "monopole_pec.nec"),
@@ -422,6 +445,7 @@ def main() -> int:
         ("dipole_loaded_copper", EX / "dipole_loaded_copper.nec"),
         ("dipole_scaled_cm", EX / "dipole_scaled_cm.nec"),
         ("dipole_scaled_inches", EX / "dipole_scaled_inches.nec"),
+        ("phased_array_2el", EX / "phased_array_2el.nec"),
     ]
     for name, fpath in fixture_files:
         ref = solve_oracle(parse_nec_oracle(fpath))
@@ -446,6 +470,30 @@ def main() -> int:
             f"| D={got['directivity_dbi']:5.2f} dBi | F/B={got['fb_db']:5.2f} dB "
             f"| eff={got['efficiency']*100:5.2f}% | z_rel={z_rel:.2e} | poynting={got['poynting_rel_error']:.2e}"
         )
+        if ref["two_port"] is not None:
+            got_tp = got["two_port"]
+            assert got_tp is not None and got_tp["is_passive"] is True
+            assert got_tp["max_z_reciprocity_err"] < 1e-12
+            assert got_tp["max_s_reciprocity_err"] < 1e-12
+            for zk in ("z11", "z12", "z21", "z22"):
+                zg = complex(got_tp[zk]["re"], got_tp[zk]["im"])
+                zr = ref["two_port"][zk]
+                rel = abs(zg - zr) / abs(zr)
+                max_2p_z_rel = max(max_2p_z_rel, rel)
+                assert rel < 1e-11, f"2-port {zk} mismatch: {zg} vs {zr} (rel={rel})"
+            for sk in ("s11", "s12", "s21", "s22"):
+                sg = complex(got_tp[sk]["re"], got_tp[sk]["im"])
+                sr = ref["two_port"][sk]
+                err = abs(sg - sr)
+                max_2p_s_abs = max(max_2p_s_abs, err)
+                assert err < 1e-11, f"2-port {sk} mismatch: {sg} vs {sr} (err={err})"
+            z12r = ref["two_port"]["z12"]
+            s21_db = 20.0 * math.log10(abs(ref["two_port"]["s21"]))
+            print(
+                f"  PASS 2-port [{name:21s}] | Z12={z12r.real:6.2f}{z12r.imag:+6.2f}j ohm "
+                f"| |S21|={s21_db:6.2f} dB | recip={got_tp['max_z_reciprocity_err']:.2e} "
+                f"| z_rel={max_2p_z_rel:.2e} | s_err={max_2p_s_abs:.2e}"
+            )
 
     # 5. Verify GS physical unit invariance (< 1e-12) between meters, cm, and inches
     dip_m = mb_results["native"]["dipole_halfwave"]
@@ -460,12 +508,15 @@ def main() -> int:
     # 6. Verify analytical / textbook antenna bounds
     mono = mb_results["native"]["monopole_pec"]
     yagi = mb_results["native"]["yagi_3el"]
+    arr = mb_results["native"]["phased_array_2el"]
     assert 70.0 < dip_m["r_in_ohm"] < 76.0 and abs(dip_m["directivity_dbi"] - 2.15) < 0.05
     assert 35.0 < mono["r_in_ohm"] < 38.0 and abs(mono["directivity_dbi"] - dip_m["directivity_dbi"] - 3.0103) < 0.05
     assert yagi["directivity_dbi"] > 8.4 and yagi["fb_db"] > 20.0
+    assert arr["directivity_dbi"] > 5.4 and arr["fb_db"] > 3.0
     print(
-        f"PASS Independent Python+NumPy/SciPy EM oracle verified all 6 fixtures "
-        f"(max_z_rel={max_z_rel:.2e}, max_gain_err={max_d_abs:.2e} dB, max_fb_err={max_fb_abs:.2e} dB, max_eff_err={max_eff_abs:.2e})"
+        f"PASS Independent Python+NumPy/SciPy EM oracle verified all 7 fixtures + 2-port [Z]/[S] "
+        f"(max_z_rel={max_z_rel:.2e}, max_gain_err={max_d_abs:.2e} dB, max_fb_err={max_fb_abs:.2e} dB, "
+        f"max_eff_err={max_eff_abs:.2e}, 2p_z_rel={max_2p_z_rel:.2e}, 2p_s_err={max_2p_s_abs:.2e})"
     )
     return 0
 

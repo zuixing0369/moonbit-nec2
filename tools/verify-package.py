@@ -34,16 +34,19 @@ REQUIRED = (
     "README.md",
     "README.mbt.md",
     "VALIDATION.md",
+    "PROPOSAL.md",
     "LICENSE",
     "NOTICE",
     "SOURCES.md",
     "tools/nec2.cjs",
+    "tools/bench_perf.py",
     "examples/dipole_halfwave.nec",
     "examples/monopole_pec.nec",
     "examples/yagi_3el.nec",
     "examples/dipole_loaded_copper.nec",
     "examples/dipole_scaled_cm.nec",
     "examples/dipole_scaled_inches.nec",
+    "examples/phased_array_2el.nec",
 )
 
 FORBIDDEN_DIRECTORIES = {

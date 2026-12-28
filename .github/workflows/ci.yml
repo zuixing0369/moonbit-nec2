@@ -68,7 +68,7 @@ jobs:
           moon package --list
           python3 tools/ci-package.py
 
-      - name: Verify Node.js CLI consumer contracts (29 checks)
+      - name: Verify Node.js CLI consumer contracts (33 checks)
         run: python3 tools/ci-consumers.py
 
       - name: Verify standalone external public-package consumer on 3 backends
