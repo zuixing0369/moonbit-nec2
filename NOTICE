@@ -1,0 +1,35 @@
+moonbit-nec2 (moonport/nec2)
+Copyright 2026 MoonBit NEC-2 Maintainers
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Clean-Room Implementation Notice:
+All MoonBit source code, NEC-2 `.nec` card deck parser and serializer, 3D wire
+geometry expander (GW/GA/GH/GM/GS/GE), complex linear algebra and partial-pivoting
+LU solver, 3D thin-wire Galerkin Mixed-Potential Electric Field Integral Equation
+(MPIE) Method-of-Moments kernel, PEC ground image engine, Kelvin/Bessel wire
+skin-effect surface impedance model, far-field radiation pattern integrator,
+Poynting power conservation auditor, Touchstone `.s1p` exporter, SHA-256 digester,
+and Polar Pattern / Smith Chart / VSWR SVG & HTML5 report generators in this
+repository are independent clean-room implementations written in pure MoonBit
+with zero C FFI, zero Fortran/C code reuse, and zero third-party runtime
+dependencies (only `moonbitlang/core`).
+
+Normative Specifications & Public Literature Referenced (Factual Interoperability):
+1. G. J. Burke and A. J. Poggio, "Numerical Electromagnetics Code (NEC) — Method
+   of Moments", Lawrence Livermore National Laboratory Report UCID-18834 (1981),
+   U.S. Department of Energy Public-Domain Technical Specification (card deck
+   format conventions: CM, CE, GW, GA, GH, GM, GS, GE, EX, LD, GN, FR, RP, EN).
+2. R. F. Harrington, "Field Computation by Moment Methods" (1968), and C. A.
+   Balanis, "Antenna Theory: Analysis and Design" (thin-wire EFIE/MPIE,
+   PEC image theory, dipole/monopole/Yagi-Uda electromagnetic equations).
+3. IBIS Open Forum / EIA Touchstone 1.0 File Format Specification (`.s1p`
+   1-port reflection coefficient S11 export).
+4. NIST FIPS PUB 180-4: Secure Hash Standard (SHA-256), National Institute of
+   Standards and Technology, Public Domain (17 U.S.C. § 105).
+
+Offline Verification Tooling Notice:
+The offline oracle script in `verification/verify_oracle.py` invokes Python 3
+with NumPy and SciPy (`scipy.linalg`, `scipy.special`) solely during local and
+CI validation. Neither Python, NumPy, nor SciPy is linked, copied, or
+redistributed in the MoonBit library package.
