@@ -139,7 +139,8 @@
 
 - **GitHub 公开仓库与实时 CI 绿灯证据**：
   - 公开代码仓库：`https://github.com/zuixing0369/moonbit-nec2`（完整可克隆仓库，`HEAD == origin/main`）
-  - GitHub Actions 远程全绿 CI 记录：`v0.1.0` 已通过 Run `52321484718` 与 Run `52322651445`；`v0.2.0` 推送后将立即核验并回填最新绿灯 CI Run ID。
-- **Mooncakes.io 实发上线包**：
-  - 包页面链接：`https://mooncakes.io/docs/zuixing0369/nec2`（`zuixing0369/nec2@0.1.0` 已在线 `HTTP 200`，`0.2.0` 待本次推送 CI 全绿后执行 `moon publish` 实发上线并回填）。
-- **阶段性提交记录与全栈 CI 覆盖**：Git 仓库按工程阶段拆分为 **15 次清晰可追溯的阶段性提交**（涵盖脚手架与 verbatim OSI 许可、复数 LU 与趋肤阻抗、`.nec` 失败闭环编解码与三维线网展开、Galerkin MPIE 求解器、坡印廷审计与离线 SVG/HTML5、6→7→9 份经典算例与 69 项测试、独立消费端、42 项 CLI 契约、9 变异体打包门禁、独立 SciPy + Carter 电磁对照、`zuixing0369/nec2` 绑定及 `v0.2.0` 完整 NEC-2 细线卡/真实双向互易/通用 $N$ 端口/纯 MoonBit UTF-16 CLI 全面升级）；`.github/workflows/ci.yml` 全量覆盖 `moonc >= 1.0.0-rc1` 版本门禁、`moon fmt --check`、`.mbti` 冻结比对、`moon check --target all --deny-warn`、三后端 69 项测试与发布构建、三后端 Release 性能基准（`tools/bench_perf.py`）、9 变异体打包门禁、42 项 CLI 契约测试、三后端独立消费端验证以及独立 Python+NumPy/SciPy + Carter 9 算例与 2/3 端口电磁对照验证。
+  - GitHub Actions 远程全绿 CI 记录：`https://github.com/zuixing0369/moonbit-nec2/actions/runs/52332735964`（Run `52332735964`，在 `ubuntu-24.04` + `moonc v1.0.0-rc3` 上全部通过格式、`.mbti` 冻结、`--deny-warn`、三后端 69/69 测试与 Release 构建、9 算例性能基准、9 变异体打包门禁、42 项 CLI 契约含原生 UTF-16 LE/BE BOM 与 16 MiB 防护、独立三后端消费端与 Python+NumPy/SciPy + Carter/Balanis 9 算例 + 2/3 端口电磁对照）
+- **Mooncakes.io 实发上线包（`HTTP 200` 已核验）**：
+  - 包页面链接：`https://mooncakes.io/docs/zuixing0369/nec2`（最新版本 **`zuixing0369/nec2@0.2.0`**，Apache-2.0，于 `2026-12-28` 完成 `moon publish` 实发上线，`HTTP 200` 与 `moon view zuixing0369/nec2 --versions` 已核验）
+  - 安装命令：`moon add zuixing0369/nec2@0.2.0`
+- **阶段性提交记录与全栈 CI 覆盖**：Git 仓库按工程阶段拆分为 **16 次清晰可追溯的阶段性提交**（涵盖脚手架与 verbatim OSI 许可、复数 LU 与趋肤阻抗、`.nec` 失败闭环编解码与三维线网展开、Galerkin MPIE 求解器、坡印廷审计与离线 SVG/HTML5、6→7→9 份经典算例与 69 项测试、独立消费端、42 项 CLI 契约、9 变异体打包门禁、独立 SciPy + Carter 电磁对照、`zuixing0369/nec2` 绑定、`v0.2.0` 完整 NEC-2 细线卡/真实双向互易/通用 $N$ 端口/纯 MoonBit UTF-16 CLI 全面升级，以及 `v0.2.0` 实发链接与绿灯 CI Run `52332735964` 回填）；`.github/workflows/ci.yml` 全量覆盖 `moonc >= 1.0.0-rc1` 版本门禁、`moon fmt --check`、`.mbti` 冻结比对、`moon check --target all --deny-warn`、三后端 69 项测试与发布构建、三后端 Release 性能基准（`tools/bench_perf.py`）、9 变异体打包门禁、42 项 CLI 契约测试、三后端独立消费端验证以及独立 Python+NumPy/SciPy + Carter 9 算例与 2/3 端口电磁对照验证。
