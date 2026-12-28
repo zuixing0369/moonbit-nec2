@@ -1,0 +1,11 @@
+supported_targets = "js"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "moonport/nec2",
+}
+
+options(
+  link: { "js": { "format": "cjs" } },
+)
