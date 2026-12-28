@@ -1,0 +1,12 @@
+CM 3-Element Yagi-Uda Directional Beam along +X (299.792458 MHz, 45 segs)
+CM Reflector x=-0.20m (L=0.495m), Driven x=0 (L=0.473m), Director x=+0.15m (L=0.440m)
+CE
+GW 1 15 -0.2 -0.2475 0 -0.2 0.2475 0 0.003
+GW 2 15 0 -0.2365 0 0 0.2365 0 0.003
+GW 3 15 0.15 -0.22 0 0.15 0.22 0 0.003
+GE 0
+GN -1
+EX 0 2 8 0 1 0
+FR 0 5 0 0 289.792458 5
+RP 0 37 37 1000 0 0 5 10
+EN

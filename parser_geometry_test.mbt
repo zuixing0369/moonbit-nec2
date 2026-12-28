@@ -1,0 +1,199 @@
+///|
+test "round-trip serialize and parse all 6 built-in fixtures losslessly" {
+  let decks = [
+    @nec2.fixture_halfwave_dipole(),
+    @nec2.fixture_quarterwave_monopole(),
+    @nec2.fixture_yagi_3el(),
+    @nec2.fixture_loaded_copper_dipole(),
+    @nec2.fixture_dipole_scaled_cm(),
+    @nec2.fixture_dipole_scaled_inches(),
+  ]
+  for deck in decks {
+    let text = @nec2.serialize_nec(deck)
+    let parsed = @nec2.parse_nec(text).unwrap()
+    assert_eq(parsed.comments.length(), deck.comments.length())
+    assert_eq(parsed.geometry_cards.length(), deck.geometry_cards.length())
+    assert_eq(parsed.ge_flag, deck.ge_flag)
+    assert_eq(parsed.ground, deck.ground)
+    assert_eq(parsed.excitations.length(), deck.excitations.length())
+    assert_eq(parsed.loads.length(), deck.loads.length())
+    assert_eq(parsed.frequency.count, deck.frequency.count)
+    assert_eq(@nec2.serialize_nec(parsed), text)
+  }
+}
+
+///|
+test "parse UTF-8 BOM, CRLF, lowercase mnemonics, commas, inline comments, and Fortran D exponents" {
+  let deck_text = "\u{FEFF}cm Comma & Fortran D-exponent test\r\n" +
+    "ce\r\n" +
+    "gw 1, 11, 0, 0, -2.39D-1, 0, 0, 2.39d-1, 1.0D-3 ! half-wave wire\r\n" +
+    "ge 0\r\n" +
+    "gn -1\r\n" +
+    "ex 0, 1, 6, 0, 1.0D0, 0.0\r\n" +
+    "fr 0, 1, 0, 0, 2.99792458D2, 0.0\r\n" +
+    "xq 0\r\n" +
+    "en\r\n"
+  let deck = @nec2.parse_nec(deck_text).unwrap()
+  assert_eq(deck.title(), "Comma & Fortran D-exponent test")
+  let mesh = @nec2.build_wire_mesh(deck).unwrap()
+  assert_eq(mesh.segments.length(), 11)
+  assert_true((mesh.total_wire_length_m - 0.478).abs() < 1.0e-12)
+  assert_true((mesh.segments[0].radius_m - 0.001).abs() < 1.0e-15)
+}
+
+///|
+test "GA circular arc expansion produces closed loop in X-Z plane" {
+  let text = "CM Circular loop via GA\nCE\n" +
+    "GA 1 16 0.16 0.0 360.0 0.001\n" +
+    "GE 0\nEX 0 1 1 0 1 0\nFR 0 1 0 0 300 0\nEN\n"
+  let deck = @nec2.parse_nec(text).unwrap()
+  let mesh = @nec2.build_wire_mesh(deck).unwrap()
+  assert_eq(mesh.segments.length(), 16)
+  // First segment starts at (R, 0, 0), last segment ends at (R, 0, 0)
+  let p_first = mesh.segments[0].p1
+  let p_last = mesh.segments[15].p2
+  assert_true((p_first.x - 0.16).abs() < 1.0e-12)
+  assert_true(p_first.y.abs() < 1.0e-12)
+  assert_true(p_first.z.abs() < 1.0e-12)
+  assert_true((p_last.x - p_first.x).abs() < 1.0e-12)
+  assert_true((p_last.z - p_first.z).abs() < 1.0e-12)
+}
+
+///|
+test "GH helix expansion produces right-handed 3D helical wire along Z" {
+  let text = "CM 2-turn helix via GH\nCE\n" +
+    "GH 1 24 0.1 0.2 0.08 0.08 0.08 0.08 0.001\n" +
+    "GE 0\nEX 0 1 1 0 1 0\nFR 0 1 0 0 300 0\nEN\n"
+  let deck = @nec2.parse_nec(text).unwrap()
+  let mesh = @nec2.build_wire_mesh(deck).unwrap()
+  assert_eq(mesh.segments.length(), 24)
+  assert_true(mesh.segments[0].p1.z.abs() < 1.0e-12)
+  assert_true((mesh.segments[23].p2.z - 0.2).abs() < 1.0e-12)
+  assert_true((mesh.segments[0].p1.x - 0.08).abs() < 1.0e-12)
+}
+
+///|
+test "GM coordinate rotation, translation, and tag-incremented duplication" {
+  let text = "CM Two-element array via GM duplication\nCE\n" +
+    "GW 1 11 0 -0.239 0 0 0.239 0 0.001\n" +
+    "GM 1 1 0 0 0 0.25 0 0 1\n" +
+    "GE 0\nEX 0 1 6 0 1 0\nFR 0 1 0 0 300 0\nEN\n"
+  let deck = @nec2.parse_nec(text).unwrap()
+  let mesh = @nec2.build_wire_mesh(deck).unwrap()
+  assert_eq(mesh.segments.length(), 22)
+  assert_eq(mesh.segments[0].tag, 1)
+  assert_eq(mesh.segments[11].tag, 2)
+  assert_true((mesh.segments[11].p1.x - 0.25).abs() < 1.0e-12)
+}
+
+///|
+test "GS physical scale factor normalizes centimeters and inches to SI meters (< 1e-12)" {
+  let m_mesh = @nec2.build_wire_mesh(@nec2.fixture_halfwave_dipole()).unwrap()
+  let cm_mesh = @nec2.build_wire_mesh(@nec2.fixture_dipole_scaled_cm()).unwrap()
+  let in_mesh = @nec2.build_wire_mesh(@nec2.fixture_dipole_scaled_inches()).unwrap()
+  assert_eq(m_mesh.segments.length(), cm_mesh.segments.length())
+  assert_eq(m_mesh.segments.length(), in_mesh.segments.length())
+  assert_true(
+    (m_mesh.total_wire_length_m - cm_mesh.total_wire_length_m).abs() < 1.0e-14,
+  )
+  assert_true(
+    (m_mesh.total_wire_length_m - in_mesh.total_wire_length_m).abs() < 1.0e-14,
+  )
+  assert_true(
+    (m_mesh.segments[0].radius_m - in_mesh.segments[0].radius_m).abs() < 1.0e-15,
+  )
+}
+
+///|
+test "fail-closed parser rejects empty input, missing GE, missing EN, and unknown cards" {
+  assert_eq(@nec2.parse_nec("   \r\n\t "), Err(@nec2.EmptyInput))
+  assert_eq(
+    @nec2.parse_nec("CM no GE\nCE\nGW 1 5 0 0 0 0 0 1 0.001\nEN\n"),
+    Err(
+      @nec2.InvalidCard(
+        4, "control card 'EN' encountered before GE (Geometry End)",
+      ),
+    ),
+  )
+  assert_eq(
+    @nec2.parse_nec("CM no EN\nCE\nGW 1 5 0 0 0 0 0 1 0.001\nGE 0\n"),
+    Err(@nec2.MissingDeckEnd),
+  )
+  match @nec2.parse_nec("CM bad card\nCE\nSP 0 0 0 0 0 0\nGE 0\nEN\n") {
+    Err(@nec2.UnsupportedCard(3, "SP")) => ()
+    _ => fail("Expected UnsupportedCard(3, SP)")
+  }
+}
+
+///|
+test "fail-closed parser rejects unsupported GN 2, EX 1, LD 2, and GE 1 vs GN -1 conflict" {
+  match
+    @nec2.parse_nec(
+      "CM lossy ground\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nGN 2 0 0 0 13 0.005\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidGround(5, _)) => ()
+    _ => fail("Expected InvalidGround(5)")
+  }
+  match
+    @nec2.parse_nec(
+      "CM plane wave\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nEX 1 1 1 0 0 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidExcitation(5, _)) => ()
+    _ => fail("Expected InvalidExcitation(5)")
+  }
+  match
+    @nec2.parse_nec(
+      "CM distributed RLC\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nLD 2 1 1 5 10 0 0\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidLoad(5, _)) => ()
+    _ => fail("Expected InvalidLoad(5)")
+  }
+  match
+    @nec2.parse_nec(
+      "CM conflict\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 1\nGN -1\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidGround(_, _)) => ()
+    _ => fail("Expected InvalidGround conflict")
+  }
+}
+
+///|
+test "fail-closed geometry rejects zero-length wires, radius >= seg_len, and wires below PEC ground" {
+  match
+    @nec2.parse_nec(
+      "CM zero length\nCE\nGW 1 5 0 0 0 0 0 0 0.001\nGE 0\nEX 0 1 1 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidGeometry(3, _)) => ()
+    _ => fail("Expected InvalidGeometry(3)")
+  }
+  let thick_deck = @nec2.parse_nec(
+    "CM fat wire\nCE\nGW 1 10 0 0 0 0 0 0.1 0.02\nGE 0\nEX 0 1 5 0 1 0\nEN\n",
+  ).unwrap()
+  match @nec2.build_wire_mesh(thick_deck) {
+    Err(@nec2.InvalidGeometry(_, _)) => ()
+    _ => fail("Expected InvalidGeometry for a >= dl")
+  }
+  let sub_gnd = @nec2.parse_nec(
+    "CM below ground\nCE\nGW 1 5 0 0 -0.1 0 0 0.2 0.001\nGE 1\nGN 1\nEX 0 1 1 0 1 0\nEN\n",
+  ).unwrap()
+  match @nec2.build_wire_mesh(sub_gnd) {
+    Err(@nec2.InvalidGeometry(_, _)) => ()
+    _ => fail("Expected InvalidGeometry below PEC ground")
+  }
+}
+
+///|
+test "fail-closed solver rejects missing excitation and out-of-range excitation segment" {
+  let no_ex = @nec2.parse_nec(
+    "CM no ex\nCE\nGW 1 5 0 0 -0.25 0 0 0.25 0.001\nGE 0\nEN\n",
+  ).unwrap()
+  assert_eq(@nec2.simulate_nec(no_ex), Err(@nec2.NoExcitation))
+
+  let bad_seg = @nec2.parse_nec(
+    "CM bad seg\nCE\nGW 1 5 0 0 -0.25 0 0 0.25 0.001\nGE 0\nEX 0 1 9 0 1 0\nEN\n",
+  ).unwrap()
+  match @nec2.simulate_nec(bad_seg) {
+    Err(@nec2.InvalidExcitation(_, _)) => ()
+    _ => fail("Expected InvalidExcitation for seg 9")
+  }
+}

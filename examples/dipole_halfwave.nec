@@ -1,0 +1,10 @@
+CM Half-Wave Resonant Dipole (L=0.478m, a=1mm, 21 segs, Free Space)
+CM Clean-room moonbit-nec2 textbook benchmark around lambda = 1.0 m (299.792458 MHz)
+CE
+GW 1 21 0 0 -0.239 0 0 0.239 0.001
+GE 0
+GN -1
+EX 0 1 11 0 1 0
+FR 0 9 0 0 259.792458 10
+RP 0 37 37 1000 0 0 5 10
+EN

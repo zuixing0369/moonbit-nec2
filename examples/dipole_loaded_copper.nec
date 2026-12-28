@@ -1,0 +1,12 @@
+CM Resistively Loaded Copper Half-Wave Dipole (LD 5 sigma=5.8e7 S/m + LD 0 R=25 ohm)
+CM Verifies Poynting power balance P_in = P_rad + P_loss and radiation efficiency eta
+CE
+GW 1 21 0 0 -0.239 0 0 0.239 0.001
+GE 0
+LD 5 1 0 0 58000000
+LD 0 1 11 11 25 0 0
+GN -1
+EX 0 1 11 0 1 0
+FR 0 5 0 0 279.792458 10
+RP 0 37 37 1000 0 0 5 10
+EN

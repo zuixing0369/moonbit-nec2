@@ -1,0 +1,250 @@
+///|
+/// Built-in Fixture 1: Center-fed resonant half-wave dipole in free space
+/// (`L = 0.478 m`, `a = 1 mm`, `N = 21`, swept 260–340 MHz around `f0 = 299.792458 MHz` where `lambda = 1.0 m`).
+pub fn fixture_halfwave_dipole() -> NecDeck {
+  {
+    comments: [
+      "Half-Wave Resonant Dipole (L=0.478m, a=1mm, 21 segs, Free Space)", "Clean-room moonbit-nec2 textbook benchmark around lambda = 1.0 m (299.792458 MHz)",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 21,
+        x1: 0.0,
+        y1: 0.0,
+        z1: -0.239,
+        x2: 0.0,
+        y2: 0.0,
+        z2: 0.239,
+        radius: 0.001,
+      }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    loads: [],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}
+
+///|
+/// Built-in Fixture 2: Quarter-wave vertical monopole over infinite PEC ground (`GE 1`, `GN 1`).
+/// Exact physical half of `fixture_halfwave_dipole` (`L = 0.239 m`, `N = 11`, base-fed at segment 1).
+pub fn fixture_quarterwave_monopole() -> NecDeck {
+  {
+    comments: [
+      "Quarter-Wave Vertical Monopole over PEC Ground (L=0.239m, a=1mm, 11 segs)",
+      "Verifies exact PEC image theory: Z_in ~ 36.5 ohm, D ~ 5.15 dBi (+3.01 dB over dipole)",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 11,
+        x1: 0.0,
+        y1: 0.0,
+        z1: 0.0,
+        x2: 0.0,
+        y2: 0.0,
+        z2: 0.239,
+        radius: 0.001,
+      }),
+    ],
+    ge_flag: PecGroundImage,
+    excitations: [{ tag: 1, segment: 1, voltage_re: 1.0, voltage_im: 0.0, }],
+    loads: [],
+    ground: PerfectGround,
+    frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 19,
+      n_phi: 37,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}
+
+///|
+/// Built-in Fixture 3: 3-element parasitic Yagi-Uda directional beam along `+X`
+/// (reflector `0.495 m`, driven `0.473 m`, director `0.440 m`, `45` total segments).
+pub fn fixture_yagi_3el() -> NecDeck {
+  {
+    comments: [
+      "3-Element Yagi-Uda Directional Beam along +X (299.792458 MHz, 45 segs)", "Reflector x=-0.20m (L=0.495m), Driven x=0 (L=0.473m), Director x=+0.15m (L=0.440m)",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 15,
+        x1: -0.2,
+        y1: -0.2475,
+        z1: 0.0,
+        x2: -0.2,
+        y2: 0.2475,
+        z2: 0.0,
+        radius: 0.003,
+      }),
+      Gw({
+        tag: 2,
+        segments: 15,
+        x1: 0.0,
+        y1: -0.2365,
+        z1: 0.0,
+        x2: 0.0,
+        y2: 0.2365,
+        z2: 0.0,
+        radius: 0.003,
+      }),
+      Gw({
+        tag: 3,
+        segments: 15,
+        x1: 0.15,
+        y1: -0.22,
+        z1: 0.0,
+        x2: 0.15,
+        y2: 0.22,
+        z2: 0.0,
+        radius: 0.003,
+      }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [{ tag: 2, segment: 8, voltage_re: 1.0, voltage_im: 0.0, }],
+    loads: [],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 5, start_mhz: 289.792458, step: 5.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}
+
+///|
+/// Built-in Fixture 4: Resistively loaded finite-conductivity copper dipole
+/// (`LD 5` copper `sigma = 5.8e7 S/m` on all segments + `LD 0` `25 ohm` series resistor at feed).
+pub fn fixture_loaded_copper_dipole() -> NecDeck {
+  {
+    comments: [
+      "Resistively Loaded Copper Half-Wave Dipole (LD 5 sigma=5.8e7 S/m + LD 0 R=25 ohm)",
+      "Verifies Poynting power balance P_in = P_rad + P_loss and radiation efficiency eta",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 21,
+        x1: 0.0,
+        y1: 0.0,
+        z1: -0.239,
+        x2: 0.0,
+        y2: 0.0,
+        z2: 0.239,
+        radius: 0.001,
+      }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    loads: [
+      { kind: WireConductivity(5.8e7), tag: 1, seg_start: 0, seg_end: 0, },
+      { kind: SeriesRlc(25.0, 0.0, 0.0), tag: 1, seg_start: 11, seg_end: 11, },
+    ],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 5, start_mhz: 279.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}
+
+///|
+/// Built-in Fixture 5a: Exact physical twin of `fixture_halfwave_dipole` authored in
+/// centimeters with `GS 0 0 0.01`, verifying `< 1e-12` physical unit invariance.
+pub fn fixture_dipole_scaled_cm() -> NecDeck {
+  {
+    comments: [
+      "Half-Wave Resonant Dipole authored in Centimeters (GS 0 0 0.01)", "Physical unit-invariance twin of dipole_halfwave.nec (< 1e-12 drift)",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 21,
+        x1: 0.0,
+        y1: 0.0,
+        z1: -23.9,
+        x2: 0.0,
+        y2: 0.0,
+        z2: 23.9,
+        radius: 0.1,
+      }),
+      Gs({ factor: 0.01, }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    loads: [],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}
+
+///|
+/// Built-in Fixture 5b: Exact physical twin of `fixture_halfwave_dipole` authored in
+/// international inches (`1 in = 0.0254 m`) with `GS 0 0 0.0254`.
+pub fn fixture_dipole_scaled_inches() -> NecDeck {
+  {
+    comments: [
+      "Half-Wave Resonant Dipole authored in Inches (GS 0 0 0.0254)", "Physical unit-invariance twin of dipole_halfwave.nec (< 1e-12 drift)",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 21,
+        x1: 0.0,
+        y1: 0.0,
+        z1: -0.239 / 0.0254,
+        x2: 0.0,
+        y2: 0.0,
+        z2: 0.239 / 0.0254,
+        radius: 0.001 / 0.0254,
+      }),
+      Gs({ factor: 0.0254, }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    loads: [],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+  }
+}

@@ -1,0 +1,10 @@
+CM Quarter-Wave Vertical Monopole over PEC Ground (L=0.239m, a=1mm, 11 segs)
+CM Verifies exact PEC image theory: Z_in ~ 36.5 ohm, D ~ 5.15 dBi (+3.01 dB over dipole)
+CE
+GW 1 11 0 0 0 0 0 0.239 0.001
+GE 1
+GN 1
+EX 0 1 1 0 1 0
+FR 0 9 0 0 259.792458 10
+RP 0 19 37 1000 0 0 5 10
+EN
