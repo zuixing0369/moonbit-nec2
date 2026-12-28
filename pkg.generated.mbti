@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "moonport/nec2"
+package "zuixing0369/nec2"
 
 import {
   "moonbitlang/core/debug",

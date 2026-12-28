@@ -1,8 +1,8 @@
-# MoonBit 开源大赛项目申报说明：`moonbit-nec2`（`moonport/nec2@0.1.0`）
+# MoonBit 开源大赛项目申报说明：`moonbit-nec2`（`zuixing0369/nec2@0.1.0`）
 
 ## 1. 项目名称
 
-**`moonbit-nec2`（`moonport/nec2@0.1.0`）** — 纯 MoonBit 1.0 净室实现的 **NEC-2 线天线矩量法（Method of Moments, MoM）三维电磁场求解器、`.nec` 卡片编解码器、多端口互阻抗 / Touchstone `.s1p`/`.s2p` 引擎、坡印廷功率守恒审计器与极坐标方向图 / 史密斯圆图可视化库**。
+**`moonbit-nec2`（`zuixing0369/nec2@0.1.0`）** — 纯 MoonBit 1.0 净室实现的 **NEC-2 线天线矩量法（Method of Moments, MoM）三维电磁场求解器、`.nec` 卡片编解码器、多端口互阻抗 / Touchstone `.s1p`/`.s2p` 引擎、坡印廷功率守恒审计器与极坐标方向图 / 史密斯圆图可视化库**。
 
 ---
 
@@ -35,10 +35,10 @@
 
 下表列出当前 Mooncakes 与 GitHub 生态中最相邻的电磁仿真与射频网络包，明确工程边界与上下游生态协同路径：
 
-| 相邻 MoonBit 包（版本 / 仓库） | 既有定位与核心能力 | 与 `moonport/nec2@0.1.0` 的本质差异 | 生态衔接与具体协同场景 |
+| 相邻 MoonBit 包（版本 / 仓库） | 既有定位与核心能力 | 与 `zuixing0369/nec2@0.1.0` 的本质差异 | 生态衔接与具体协同场景 |
 |---|---|---|---|
 | `ApolloWater/moonfdtd@0.4.0` | 二维笛卡尔网格 Yee 时域有限差分（2D FDTD）麦克斯韦方程时域推进求解器 | 面向二维规则网格时域波动仿真；不解析 NEC-2 `.nec` 卡片，不含三维任意朝向细线积分方程（EFIE/MPIE）矩量法、PEC 镜像理论、多端口互阻抗 $Z_{12}$/VSWR/史密斯圆图及三维远场天线增益分析 | 在教学与综合电磁仿真平台中，与 `ApolloWater/moonfdtd` 分别覆盖“2D 网格时域波动”与“3D 线结构频域矩量法天线”两大互补数值方法 |
-| `guolei-dev/touchstone@0.2.1` 及 `2160763843a-cpu/moonbit-touchstone` | 射频 S 参数网络文件（Touchstone `.s1p`/`.s2p`）解析与网络参数处理 | 聚焦已测/已算 S 参数文件的网络级读取与级联分析；不从三维金属线天线几何计算物理电磁场、电流分布、互耦阻抗或远场辐射方向图 | **天然上下游生态桥接**：`moonport/nec2` 内置 `export_touchstone_s1p` 与 `export_touchstone_s2p`（及 CLI `s1p`/`s2p` 命令），可直接将单端口天线反射与双端口耦合阵列 $[S]$ 参数导出为标准 `# MHZ S RI R 50` 文件，无缝馈入 `guolei-dev/touchstone` 完成天线+馈电匹配网络级联分析 |
+| `guolei-dev/touchstone@0.2.1` 及 `2160763843a-cpu/moonbit-touchstone` | 射频 S 参数网络文件（Touchstone `.s1p`/`.s2p`）解析与网络参数处理 | 聚焦已测/已算 S 参数文件的网络级读取与级联分析；不从三维金属线天线几何计算物理电磁场、电流分布、互耦阻抗或远场辐射方向图 | **天然上下游生态桥接**：`zuixing0369/nec2` 内置 `export_touchstone_s1p` 与 `export_touchstone_s2p`（及 CLI `s1p`/`s2p` 命令），可直接将单端口天线反射与双端口耦合阵列 $[S]$ 参数导出为标准 `# MHZ S RI R 50` 文件，无缝馈入 `guolei-dev/touchstone` 完成天线+馈电匹配网络级联分析 |
 
 ### 3.3 MoonBit 生态实际落地场景
 
@@ -135,5 +135,5 @@
 
 ## 8. GitHub 仓库、Mooncakes 包与提交记录
 
-- **预提交本地占位说明（诚实披露）**：当前 `moon.mod` 中的 `moonport/nec2@0.1.0` 与 `https://github.com/moonport/moonbit-nec2` 为**本地预提交占位命名空间与地址**，尚未发布至 `mooncakes.io`（因此本文档与 `README.md` 均未提前宣称 `moon add` 已上线）。在正式提交报名与最终验收前，将绑定真实 GitHub / `mooncakes.io` 账号命名空间、推送至公开 GitHub 仓库并执行 `moon publish` 完成实发上线与 CI 全绿验证。
+- **仓库与发布状态（诚实披露）**：本项目已正式绑定公开 GitHub 仓库 `https://github.com/zuixing0369/moonbit-nec2` 与 Mooncakes 命名空间 `zuixing0369/nec2@0.1.0`（尚未完成 `mooncakes.io` 首次实发上线，因此本文档与 `README.md` 均未提前宣称 `moon add` 已上线；待首次推送 CI 全绿并完成 `moon publish` HTTP 200 验证后将立即回填真实包页面链接与绿灯 CI Run ID）。
 - **阶段性提交记录与全栈 CI 覆盖**：本地 Git 仓库按工程阶段拆分为 **12 次清晰可追溯的阶段性提交**（项目脚手架与 verbatim OSI 许可 → 类型/SHA-256/复数 LU 与趋肤阻抗内核 → `.nec` 失败闭环编解码与三维线网展开 → 3D 细线 Galerkin MPIE 求解器与远场方向图 → 坡印廷守恒审计与离线 SVG/HTML5 可视化 → 6 份经典算例与 42 项测试含 `README.mbt.md` → 4 个 `cmd/*` 演示与独立 `examples/public_consumer` → Node.js CJS 导出与 CLI 及契约测试 → 打包门禁/性能基准/SciPy 对照脚本与 CI 工作流 → 初版 `README.md`/`VALIDATION.md`/`PROPOSAL.md` → 消除全部通配忽略 + 多端口互阻抗 $[Z]$/$[S]$ 与 `.s2p` 桥接 + UTF-16 `parse_nec_bytes` + 防幻觉篡改检测与 60 项测试/33 项 CLI 契约/7 算例 SciPy 对照升级 → 标杆级 `README.md`/`VALIDATION.md`/`PROPOSAL.md` 同步交付）；`.github/workflows/ci.yml` 全量覆盖 `moonc >= 1.0.0-rc1` 版本门禁、`moon fmt --check`、`.mbti` 冻结比对、`moon check --target all --deny-warn`、三后端 60 项测试与发布构建、三后端 Release 性能基准（`tools/bench_perf.py`）、9 变异体打包门禁、33 项 CLI 契约测试、三后端独立消费端验证以及独立 Python+NumPy/SciPy 7 算例 + 2 端口电磁对照验证。

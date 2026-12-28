@@ -1,10 +1,10 @@
-name = "moonport/nec2"
+name = "zuixing0369/nec2"
 
 version = "0.1.0"
 
 readme = "README.md"
 
-repository = "https://github.com/moonport/moonbit-nec2"
+repository = "https://github.com/zuixing0369/moonbit-nec2"
 
 license = "Apache-2.0"
 

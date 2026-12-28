@@ -1,4 +1,4 @@
-# `moonbit-nec2` (`moonport/nec2@0.1.0`)
+# `moonbit-nec2` (`zuixing0369/nec2@0.1.0`)
 
 Clean-room pure MoonBit 1.0 **NEC-2 Wire Antenna Method-of-Moments (MoM) Electromagnetic Solver, `.nec` Card Deck Codec, Multi-Port Mutual Impedance / Touchstone `.s1p`/`.s2p` Engine, Poynting Power Conservation Auditor, and Polar Pattern / Smith Chart / VSWR SVG & HTML5 Visualizer**.
 
@@ -7,7 +7,7 @@ Clean-room pure MoonBit 1.0 **NEC-2 Wire Antenna Method-of-Moments (MoM) Electro
 - **3-Backend Parity**: verified identical (`max drift = 4.22e-13`) across JavaScript (`js`), WebAssembly GC (`wasm-gc`), and Native (`native`) with **60/60** passing tests (54 unit/white-box/adversarial + 6 executable `README.mbt.md` doc-tests) and **33/33** CLI subprocess contracts.
 - **Independent SciPy EM Oracle Verified**: all 7 antenna benchmarks + 2-port mutual impedance $[Z]$ / scattering $[S]$ matrices verified to **`4.76e-14`** max impedance error and **`2.08e-15`** max $S$-parameter error against an independent Python 3 + NumPy/SciPy (`scipy.linalg.solve`, `scipy.special.ive`, `leggauss(24)`) reference solver.
 
-> **Pre-Submission Namespace Notice**: `moonport/nec2@0.1.0` is a local pre-submission placeholder namespace. Before publishing to `mooncakes.io`, bind your own GitHub/`mooncakes.io` account namespace in `moon.mod`, push to your public repository, and run `moon publish`.
+> **Repository & Publication Status**: Bound to official repository `https://github.com/zuixing0369/moonbit-nec2` and namespace `zuixing0369/nec2@0.1.0` (awaiting initial remote CI green run and `mooncakes.io` release publication).
 
 ---
 
@@ -41,7 +41,7 @@ Clean-room pure MoonBit 1.0 **NEC-2 Wire Antenna Method-of-Moments (MoM) Electro
 | `fixtures.mbt` & `examples/*.nec` | 7 original classic `.nec` benchmarks (`dipole_halfwave`, `monopole_pec`, `yagi_3el`, `dipole_loaded_copper`, `dipole_scaled_cm`, `dipole_scaled_inches`, `phased_array_2el`) | Covers textbook dipole, PEC monopole, 45-seg Yagi, lossy copper, `GS` unit twins, and coupled 2-port array |
 | `cmd/*` | 4 runnable MoonBit executables (`cmd/main`, `cmd/audit_suite`, `cmd/render_charts`, `cmd/render_report`) | Executable across `js`, `wasm-gc`, and `native` |
 | `js/` & `tools/nec2.cjs` | Foreign-library CJS exports (`js/api.mbt`) + 11-subcommand production Node.js CLI (`tools/nec2.cjs`, schema `moonbit.nec2.v1`) | `--stdin`/`-`, `--out --exclusive` atomic hard-link publish, strict UTF-8, exit codes `0/2/3` |
-| `examples/public_consumer/` | Standalone external MoonBit module importing `moonport/nec2@0.1.0` | Verified identical on `js`, `wasm-gc`, and `native` via `tools/ci-public-consumer.py` |
+| `examples/public_consumer/` | Standalone external MoonBit module importing `zuixing0369/nec2@0.1.0` | Verified identical on `js`, `wasm-gc`, and `native` via `tools/ci-public-consumer.py` |
 
 ---
 
@@ -218,7 +218,7 @@ Measured end-to-end wall-clock runtime of `cmd/audit_suite` across all **7 multi
 
 - **CI & Verification Scripts**:
   - `python tools/check-moonc-version.py` — enforces `moonc >= 1.0.0-rc1`
-  - `python tools/ci-package.py` — validates real `moon package --list` archive (`moonport-nec2-0.1.0.zip`), OSI Apache-2.0 `LICENSE` SHA-256, `PROPOSAL.md`, `tools/bench_perf.py`, all 7 `.nec` fixtures, and rejects **9/9** adversarial mutants
+  - `python tools/ci-package.py` — validates real `moon package --list` archive (`zuixing0369-nec2-0.1.0.zip`), OSI Apache-2.0 `LICENSE` SHA-256, `PROPOSAL.md`, `tools/bench_perf.py`, all 7 `.nec` fixtures, and rejects **9/9** adversarial mutants
   - `python tools/ci-consumers.py` — **33/33** real subprocess contract tests against `tools/nec2.cjs`
   - `python tools/ci-public-consumer.py` — standalone external consumer verified identical on `js`, `wasm-gc`, and `native`
   - `python verification/verify_oracle.py` — independent Python 3 + NumPy/SciPy EM oracle & 3-backend parity

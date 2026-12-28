@@ -1,7 +1,7 @@
 ///|
 fn main {
   println(
-    "=== moonbit-nec2 (moonport/nec2@0.1.0) Pure MoonBit Electromagnetic Solver Demo ===",
+    "=== moonbit-nec2 (zuixing0369/nec2@0.1.0) Pure MoonBit Electromagnetic Solver Demo ===",
   )
 
   // 1. Half-wave resonant dipole sweep + Touchstone .s1p

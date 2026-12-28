@@ -1,5 +1,5 @@
 import {
-  "moonport/nec2",
+  "zuixing0369/nec2",
 }
 
 pkgtype(kind: "executable")
