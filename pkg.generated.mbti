@@ -1,0 +1,447 @@
+// Generated file, DON'T EDIT IT
+package "moonport/nec2"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const C0_M_PER_S : Double = 299792458.0
+
+pub const DEFAULT_Z0_OHM : Double = 50.0
+
+pub const DEG_TO_RAD : Double = 0.017453292519943295
+
+pub const ETA0_OHM : Double = 376.73031346177066
+
+pub const MU0_H_PER_M : Double = 1.2566370614359173e-6
+
+pub const PI : Double = 0x3.243F6A8885A308CA8A54
+
+pub const RAD_TO_DEG : Double = 57.29577951308232
+
+pub fn asinh_d(Double) -> Double
+
+pub fn audit_nec(NecDeck, z0_ohm? : Double, max_poynting_err? : Double, max_residual? : Double, max_seg_lambda? : Double, max_radius_over_seg? : Double, min_efficiency? : Double) -> Result[NecAuditCertificate, NecError]
+
+pub fn audit_simulation(NecSimulationResult, max_poynting_err? : Double, max_residual? : Double, max_seg_lambda? : Double, max_radius_over_seg? : Double, min_efficiency? : Double) -> Result[NecAuditCertificate, NecError]
+
+pub fn build_wire_mesh(NecDeck) -> Result[WireMesh, NecError]
+
+pub fn c_abs(Complex) -> Double
+
+pub fn c_abs2(Complex) -> Double
+
+pub fn c_add(Complex, Complex) -> Complex
+
+pub fn c_arg_deg(Complex) -> Double
+
+pub fn c_arg_rad(Complex) -> Double
+
+pub fn c_conj(Complex) -> Complex
+
+pub fn c_div(Complex, Complex) -> Complex
+
+pub fn c_exp_j(Double) -> Complex
+
+pub fn c_j() -> Complex
+
+pub fn c_mul(Complex, Complex) -> Complex
+
+pub fn c_neg(Complex) -> Complex
+
+pub fn c_new(Double, Double) -> Complex
+
+pub fn c_one() -> Complex
+
+pub fn c_scale(Double, Complex) -> Complex
+
+pub fn c_sub(Complex, Complex) -> Complex
+
+pub fn c_zero() -> Complex
+
+pub fn complex_residual_rel(Int32, Array[Complex], Array[Complex], Array[Complex]) -> Double
+
+pub fn diff_nec(NecDeck, NecDeck, z0_ohm? : Double, max_z_rel_tol? : Double, max_vswr_tol? : Double, max_gain_tol_db? : Double) -> Result[NecDiffReport, NecError]
+
+pub fn export_touchstone_s1p(NecSimulationResult, z0_ohm? : Double) -> String
+
+pub fn fixture_dipole_scaled_cm() -> NecDeck
+
+pub fn fixture_dipole_scaled_inches() -> NecDeck
+
+pub fn fixture_halfwave_dipole() -> NecDeck
+
+pub fn fixture_loaded_copper_dipole() -> NecDeck
+
+pub fn fixture_quarterwave_monopole() -> NecDeck
+
+pub fn fixture_yagi_3el() -> NecDeck
+
+pub fn linear_piece_far_moment(Double, Double, Double, Double, Double) -> Complex
+
+pub fn parse_nec(String) -> Result[NecDeck, NecError]
+
+pub fn render_polar_pattern_svg(NecSimulationResult, title? : String) -> String
+
+pub fn render_report_html(NecDeck, NecSimulationResult, NecAuditCertificate, title? : String) -> String
+
+pub fn render_smith_chart_svg(NecSimulationResult, title? : String) -> String
+
+pub fn render_vswr_sweep_svg(NecSimulationResult, title? : String) -> String
+
+pub fn resolve_load_segments(WireMesh, Int32, Int32, Int32) -> Result[Array[Int32], NecError]
+
+pub fn resolve_segment_index(WireMesh, Int32, Int32) -> Result[Int32, NecError]
+
+pub fn sample_principal_plane_cut(NecDeck, Double, Bool, num_samples? : Int32) -> Result[Array[(Double, Double)], NecError]
+
+pub fn serialize_nec(NecDeck) -> String
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_string_hex(String) -> String
+
+pub fn simulate_nec(NecDeck, z0_ohm? : Double) -> Result[NecSimulationResult, NecError]
+
+pub fn solve_complex_linear(Int32, Array[Complex], Array[Complex]) -> Result[Array[Complex], NecError]
+
+pub fn solve_nec_at_freq(NecDeck, Double, z0_ohm? : Double) -> Result[FrequencySolution, NecError]
+
+pub fn vec3(Double, Double, Double) -> Vec3
+
+pub fn wire_surface_impedance_per_m(Double, Double, Double) -> Complex
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ArcCard {
+  tag : Int32
+  segments : Int32
+  arc_radius : Double
+  angle1_deg : Double
+  angle2_deg : Double
+  wire_radius : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct AuditCheckItem {
+  name : String
+  passed : Bool
+  measured : Double
+  threshold : Double
+  detail : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Complex {
+  re : Double
+  im : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ExcitationCard {
+  tag : Int32
+  segment : Int32
+  voltage_re : Double
+  voltage_im : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FeedpointMetrics {
+  tag : Int32
+  segment_in_tag : Int32
+  global_segment : Int32
+  voltage : Complex
+  current : Complex
+  z_in : Complex
+  r_in_ohm : Double
+  x_in_ohm : Double
+  gamma : Complex
+  gamma_mag : Double
+  return_loss_db : Double
+  vswr : Double
+  p_in_w : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FrequencyCard {
+  mode : FrequencySweepMode
+  count : Int32
+  start_mhz : Double
+  step : Double
+}
+pub fn FrequencyCard::frequencies_mhz(Self) -> Array[Double]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FrequencySolution {
+  freq_mhz : Double
+  wavelength_m : Double
+  z0_ohm : Double
+  currents : Array[SegmentCurrent]
+  feedpoints : Array[FeedpointMetrics]
+  primary_feed : FeedpointMetrics
+  p_in_w : Double
+  p_rad_w : Double
+  p_loss_w : Double
+  radiation_efficiency : Double
+  poynting_rel_error : Double
+  linear_residual_rel : Double
+  matrix_symmetry_err : Double
+  pattern : RadiationPattern
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum FrequencySweepMode {
+  Linear
+  Multiplicative
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum GeometryCard {
+  Gw(WireCard)
+  Ga(ArcCard)
+  Gh(HelixCard)
+  Gm(TransformCard)
+  Gs(ScaleCard)
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum GroundEndFlag {
+  FreeSpace
+  PecGroundImage
+}
+pub fn GroundEndFlag::code(Self) -> Int32
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum GroundKind {
+  FreeSpace
+  PerfectGround
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct HelixCard {
+  tag : Int32
+  segments : Int32
+  turn_spacing : Double
+  total_length : Double
+  rx_start : Double
+  ry_start : Double
+  rx_end : Double
+  ry_end : Double
+  wire_radius : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct LoadCard {
+  kind : LoadKind
+  tag : Int32
+  seg_start : Int32
+  seg_end : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum LoadKind {
+  SeriesRlc(Double, Double, Double)
+  ParallelRlc(Double, Double, Double)
+  ComplexImpedance(Double, Double)
+  WireConductivity(Double)
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NecAuditCertificate {
+  certified : Bool
+  deck_title : String
+  canonical_sha256_hex : String
+  freq_mhz : Double
+  p_in_w : Double
+  p_rad_w : Double
+  p_loss_w : Double
+  radiation_efficiency : Double
+  poynting_rel_error : Double
+  linear_residual_rel : Double
+  matrix_symmetry_err : Double
+  max_seg_over_lambda : Double
+  max_radius_over_seg : Double
+  checks : Array[AuditCheckItem]
+  failed_checks : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NecDeck {
+  comments : Array[String]
+  geometry_cards : Array[GeometryCard]
+  ge_flag : GroundEndFlag
+  excitations : Array[ExcitationCard]
+  loads : Array[LoadCard]
+  ground : GroundKind
+  frequency : FrequencyCard
+  pattern : PatternCard?
+}
+pub fn NecDeck::has_pec_ground(Self) -> Bool
+pub fn NecDeck::title(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NecDiffReport {
+  freq_count_a : Int32
+  freq_count_b : Int32
+  z_in_max_abs_diff_ohm : Double
+  z_in_max_rel_diff : Double
+  vswr_max_abs_diff : Double
+  gain_max_abs_diff_db : Double
+  fb_delta_db : Double
+  resonant_freq_shift_mhz : Double
+  within_tolerance : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum NecError {
+  EmptyInput
+  InvalidCard(Int32, String)
+  UnsupportedCard(Int32, String)
+  InvalidFieldCount(Int32, String, Int32, Int32)
+  InvalidNumber(Int32, String, String)
+  InvalidGeometry(Int32, String)
+  MissingGeometryEnd
+  MissingDeckEnd
+  InvalidExcitation(Int32, String)
+  InvalidLoad(Int32, String)
+  InvalidGround(Int32, String)
+  InvalidFrequency(Int32, String)
+  InvalidPattern(Int32, String)
+  NoWireSegments
+  NoExcitation
+  SingularMatrix(Int32)
+  InvalidParameter(String)
+}
+pub fn NecError::message(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NecSimulationResult {
+  deck_title : String
+  canonical_sha256_hex : String
+  mesh : WireMesh
+  solutions : Array[FrequencySolution]
+  resonant_freq_mhz : Double
+  min_vswr : Double
+  min_vswr_freq_mhz : Double
+  max_gain_dbi : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PatternCard {
+  n_theta : Int32
+  n_phi : Int32
+  theta_start_deg : Double
+  phi_start_deg : Double
+  theta_step_deg : Double
+  phi_step_deg : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PatternPoint {
+  theta_deg : Double
+  phi_deg : Double
+  e_theta : Complex
+  e_phi : Complex
+  intensity_w_sr : Double
+  directivity_dbi : Double
+  gain_dbi : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RadiationPattern {
+  pec_ground : Bool
+  theta_angles_deg : Array[Double]
+  phi_angles_deg : Array[Double]
+  points : Array[PatternPoint]
+  e_plane_cut : Array[(Double, Double)]
+  h_plane_cut : Array[(Double, Double)]
+  p_rad_w : Double
+  u_max_w_sr : Double
+  max_directivity_dbi : Double
+  max_gain_dbi : Double
+  peak_theta_deg : Double
+  peak_phi_deg : Double
+  front_to_back_db : Double
+  hpbw_e_deg : Double
+  hpbw_h_deg : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ScaleCard {
+  factor : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SegmentCurrent {
+  segment_index : Int32
+  tag : Int32
+  seg_in_tag : Int32
+  current : Complex
+  magnitude_a : Double
+  phase_deg : Double
+  load_impedance : Complex
+  ohmic_loss_w : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TransformCard {
+  tag_increment : Int32
+  num_new : Int32
+  rot_x_deg : Double
+  rot_y_deg : Double
+  rot_z_deg : Double
+  dx : Double
+  dy : Double
+  dz : Double
+  start_tag : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WireCard {
+  tag : Int32
+  segments : Int32
+  x1 : Double
+  y1 : Double
+  z1 : Double
+  x2 : Double
+  y2 : Double
+  z2 : Double
+  radius : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WireMesh {
+  segments : Array[WireSegment]
+  pec_ground : Bool
+  bbox_min : Vec3
+  bbox_max : Vec3
+  total_wire_length_m : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WireSegment {
+  index : Int32
+  tag : Int32
+  seg_in_tag : Int32
+  p1 : Vec3
+  p2 : Vec3
+  midpoint : Vec3
+  tangent : Vec3
+  length_m : Double
+  radius_m : Double
+}
+
+// Type aliases
+
+// Traits

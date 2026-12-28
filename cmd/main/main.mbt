@@ -1,0 +1,142 @@
+///|
+fn main {
+  println(
+    "=== moonbit-nec2 (moonport/nec2@0.1.0) Pure MoonBit Electromagnetic Solver Demo ===",
+  )
+
+  // 1. Half-wave resonant dipole sweep + Touchstone .s1p
+  let dip_deck = @nec2.fixture_halfwave_dipole()
+  match @nec2.simulate_nec(dip_deck) {
+    Err(e) => println("Dipole error: " + e.message())
+    Ok(sim) => {
+      let c = sim.solutions[sim.solutions.length() / 2]
+      println(
+        "[1] Half-Wave Dipole (" +
+        c.freq_mhz.to_string() +
+        " MHz): Z_in = " +
+        c.primary_feed.r_in_ohm.to_string() +
+        " + j" +
+        c.primary_feed.x_in_ohm.to_string() +
+        " ohm | D = " +
+        c.pattern.max_directivity_dbi.to_string() +
+        " dBi | HPBW_E = " +
+        c.pattern.hpbw_e_deg.to_string() +
+        " deg | HPBW_H = " +
+        c.pattern.hpbw_h_deg.to_string() +
+        " deg | Poynting err = " +
+        c.poynting_rel_error.to_string(),
+      )
+      println(
+        "    Resonant f0 = " +
+        sim.resonant_freq_mhz.to_string() +
+        " MHz | Min VSWR = " +
+        sim.min_vswr.to_string() +
+        ":1 @ " +
+        sim.min_vswr_freq_mhz.to_string() +
+        " MHz",
+      )
+    }
+  }
+
+  // 2. Quarter-wave vertical monopole over PEC ground
+  match
+    @nec2.solve_nec_at_freq(@nec2.fixture_quarterwave_monopole(), 299.792458) {
+    Err(e) => println("Monopole error: " + e.message())
+    Ok(m) =>
+      println(
+        "[2] Monopole over PEC Ground (299.79 MHz): Z_in = " +
+        m.primary_feed.r_in_ohm.to_string() +
+        " + j" +
+        m.primary_feed.x_in_ohm.to_string() +
+        " ohm | D = " +
+        m.pattern.max_directivity_dbi.to_string() +
+        " dBi | HPBW_E = " +
+        m.pattern.hpbw_e_deg.to_string() +
+        " deg | Poynting err = " +
+        m.poynting_rel_error.to_string(),
+      )
+  }
+
+  // 3. 3-Element Yagi-Uda directional beam
+  match @nec2.solve_nec_at_freq(@nec2.fixture_yagi_3el(), 299.792458) {
+    Err(e) => println("Yagi error: " + e.message())
+    Ok(y) =>
+      println(
+        "[3] 3-Element Yagi-Uda (299.79 MHz): Z_in = " +
+        y.primary_feed.r_in_ohm.to_string() +
+        " + j" +
+        y.primary_feed.x_in_ohm.to_string() +
+        " ohm | D = " +
+        y.pattern.max_directivity_dbi.to_string() +
+        " dBi | F/B = " +
+        y.pattern.front_to_back_db.to_string() +
+        " dB | HPBW_E = " +
+        y.pattern.hpbw_e_deg.to_string() +
+        " deg | HPBW_H = " +
+        y.pattern.hpbw_h_deg.to_string() +
+        " deg | Poynting err = " +
+        y.poynting_rel_error.to_string(),
+      )
+  }
+
+  // 4. Resistively loaded copper dipole
+  match
+    @nec2.solve_nec_at_freq(@nec2.fixture_loaded_copper_dipole(), 299.792458) {
+    Err(e) => println("Loaded dipole error: " + e.message())
+    Ok(ld) =>
+      println(
+        "[4] Loaded Copper Dipole: Z_in = " +
+        ld.primary_feed.r_in_ohm.to_string() +
+        " + j" +
+        ld.primary_feed.x_in_ohm.to_string() +
+        " ohm | D = " +
+        ld.pattern.max_directivity_dbi.to_string() +
+        " dBi | G = " +
+        ld.pattern.max_gain_dbi.to_string() +
+        " dBi | eff = " +
+        (ld.radiation_efficiency * 100.0).to_string() +
+        "% | Poynting err = " +
+        ld.poynting_rel_error.to_string(),
+      )
+  }
+
+  // 5. GS scaling invariance (meters vs cm & inches)
+  match
+    @nec2.diff_nec(
+      @nec2.fixture_halfwave_dipole(),
+      @nec2.fixture_dipole_scaled_cm(),
+      max_z_rel_tol=1.0e-12,
+      max_vswr_tol=1.0e-12,
+      max_gain_tol_db=1.0e-12,
+    ) {
+    Err(e) => println("GS cm diff error: " + e.message())
+    Ok(d) =>
+      println(
+        "[5a] GS Meters vs CM: z_abs_diff = " +
+        d.z_in_max_abs_diff_ohm.to_string() +
+        " ohm | z_rel_diff = " +
+        d.z_in_max_rel_diff.to_string() +
+        " | within_1e-12 = " +
+        d.within_tolerance.to_string(),
+      )
+  }
+  match
+    @nec2.diff_nec(
+      @nec2.fixture_halfwave_dipole(),
+      @nec2.fixture_dipole_scaled_inches(),
+      max_z_rel_tol=1.0e-12,
+      max_vswr_tol=1.0e-12,
+      max_gain_tol_db=1.0e-12,
+    ) {
+    Err(e) => println("GS inch diff error: " + e.message())
+    Ok(d) =>
+      println(
+        "[5b] GS Meters vs Inches: z_abs_diff = " +
+        d.z_in_max_abs_diff_ohm.to_string() +
+        " ohm | z_rel_diff = " +
+        d.z_in_max_rel_diff.to_string() +
+        " | within_1e-12 = " +
+        d.within_tolerance.to_string(),
+      )
+  }
+}

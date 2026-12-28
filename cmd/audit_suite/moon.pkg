@@ -1,0 +1,5 @@
+import {
+  "moonport/nec2",
+}
+
+pkgtype(kind: "executable")
