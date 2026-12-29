@@ -129,7 +129,7 @@ test "fail-closed parser rejects empty input, missing GE, missing EN, and unknow
 }
 
 ///|
-test "fail-closed parser rejects unsupported GN 2, GN 1 radial screen, EX 1, LD 6, orphan GC, and GE 1 vs GN -1 conflict" {
+test "fail-closed parser rejects unsupported GN 2, GN 1 radial screen, EX 2, LD 6, orphan GC, and GE 1 vs GN -1 conflict" {
   match
     @nec2.parse_nec(
       "CM lossy ground\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nGN 2 0 0 0 13 0.005\nEX 0 1 1 0 1 0\nEN\n",
@@ -146,7 +146,7 @@ test "fail-closed parser rejects unsupported GN 2, GN 1 radial screen, EX 1, LD 
   }
   match
     @nec2.parse_nec(
-      "CM plane wave\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nEX 1 1 1 0 0 0\nEN\n",
+      "CM elliptical plane wave\nCE\nGW 1 5 0 0 0 0 0 0.5 0.001\nGE 0\nEX 2 1 1 0 0 0\nEN\n",
     ) {
     Err(@nec2.InvalidExcitation(5, _)) => ()
     _ => fail("Expected InvalidExcitation(5)")
@@ -287,5 +287,115 @@ test "fail-closed solver rejects missing excitation and out-of-range excitation 
   match @nec2.simulate_nec(bad_seg) {
     Err(@nec2.InvalidExcitation(_, _)) => ()
     _ => fail("Expected InvalidExcitation for seg 9")
+  }
+}
+
+///|
+test "parse and serialize lossless round-trip for NT, TL, NE, NH, and EX 1 cards" {
+  let tl_nt_nf = "CM NT/TL/NE/NH round-trip\nCE\n" +
+    "GW 1 9 0 0 -0.24 0 0 0.24 0.001\n" +
+    "GW 2 9 0.2 0 -0.24 0.2 0 0.24 0.001\n" +
+    "GE 0\nGN -1\n" +
+    "NT 1 5 2 5 0.02 -0.01 -0.01 0.005 0.02 -0.01\n" +
+    "TL 1 5 2 5 -200 0.25 0.001 0 0.002 -0.003\n" +
+    "EX 0 1 5 0 1 0\n" +
+    "FR 0 1 0 0 299.792458 0\n" +
+    "NE 0 2 2 1 0.5 0 0 0.25 0.1 0\n" +
+    "NH 1 2 2 1 1.0 0 90 0.5 90 0\n" +
+    "EN\n"
+  let d1 = @nec2.parse_nec(tl_nt_nf).unwrap()
+  assert_eq(d1.networks.length(), 1)
+  assert_eq(d1.transmission_lines.length(), 1)
+  assert_eq(d1.near_fields.length(), 2)
+  assert_eq(d1.transmission_lines[0].z0_ohm, -200.0)
+  let s1 = @nec2.serialize_nec(d1)
+  let d2 = @nec2.parse_nec(s1).unwrap()
+  assert_eq(d1, d2)
+
+  // Verify near-field grid point expansion ordering (rectangular x fastest; spherical r fastest)
+  let pts = @nec2.expand_near_field_points(d1)
+  assert_eq(pts.length(), 8)
+  assert_true((pts[0].x - 0.5).abs() < 1.0e-12 && pts[0].y.abs() < 1.0e-12)
+  assert_true((pts[1].x - 0.75).abs() < 1.0e-12 && pts[1].y.abs() < 1.0e-12)
+  assert_true(
+    (pts[2].x - 0.5).abs() < 1.0e-12 && (pts[2].y - 0.1).abs() < 1.0e-12,
+  )
+  // Spherical point 4: r=1.0, phi=0, theta=90 -> (1, 0, 0); point 5: r=1.5 -> (1.5, 0, 0); point 6: phi=90 -> (0, 1, 0)
+  assert_true(
+    (pts[4].x - 1.0).abs() < 1.0e-12 &&
+    pts[4].y.abs() < 1.0e-12 &&
+    pts[4].z.abs() < 1.0e-12,
+  )
+  assert_true((pts[5].x - 1.5).abs() < 1.0e-12)
+  assert_true(pts[6].x.abs() < 1.0e-12 && (pts[6].y - 1.0).abs() < 1.0e-12)
+
+  // NT 0 -1 clears previously entered NT and TL cards
+  let cleared = @nec2.parse_nec(
+    "CM Clear NT/TL\nCE\nGW 1 5 0 0 -0.2 0 0 0.2 0.001\nGW 2 5 0.2 0 -0.2 0.2 0 0.2 0.001\n" +
+    "GE 0\nTL 1 3 2 3 100 0.25\nNT 0 -1\nEX 0 1 3 0 1 0\nEN\n",
+  ).unwrap()
+  assert_eq(cleared.networks.length(), 0)
+  assert_eq(cleared.transmission_lines.length(), 0)
+
+  // EX 1 linearly polarized plane wave round-trip
+  let pw_deck = @nec2.parse_nec(
+    "CM Plane wave\nCE\nGW 1 11 0 0 -0.239 0 0 0.239 0.001\nGE 0\nGN -1\n" +
+    "EX 1 1 1 0 90 30 45\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  assert_eq(pw_deck.excitations.length(), 0)
+  match pw_deck.plane_wave {
+    Some(pw) => {
+      assert_eq(pw.theta_deg, 90.0)
+      assert_eq(pw.phi_deg, 30.0)
+      assert_eq(pw.eta_deg, 45.0)
+    }
+    None => fail("Expected Some(PlaneWaveCard)")
+  }
+  assert_eq(@nec2.parse_nec(@nec2.serialize_nec(pw_deck)).unwrap(), pw_deck)
+}
+
+///|
+test "fail-closed parser and solver checks for invalid NT, TL, NE/NH, and EX 1 cards" {
+  // TL Z0 = 0 rejected
+  match
+    @nec2.parse_nec(
+      "CM bad tl\nCE\nGW 1 5 0 0 -0.2 0 0 0.2 0.001\nGW 2 5 0.2 0 -0.2 0.2 0 0.2 0.001\n" +
+      "GE 0\nTL 1 3 2 3 0 0.25\nEX 0 1 3 0 1 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidNetwork(_, _)) => ()
+    _ => fail("Expected InvalidNetwork for TL Z0=0")
+  }
+  // Mixed EX 0 and EX 1 rejected
+  match
+    @nec2.parse_nec(
+      "CM mixed ex\nCE\nGW 1 5 0 0 -0.2 0 0 0.2 0.001\nGE 0\nEX 0 1 3 0 1 0\nEX 1 1 1 0 90 0 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidExcitation(_, _)) => ()
+    _ => fail("Expected InvalidExcitation for mixed EX 0 and EX 1")
+  }
+  // Invalid NE coord type 2 rejected
+  match
+    @nec2.parse_nec(
+      "CM bad ne\nCE\nGW 1 5 0 0 -0.2 0 0 0.2 0.001\nGE 0\nEX 0 1 3 0 1 0\nNE 2 1 1 1 0 0 0\nEN\n",
+    ) {
+    Err(@nec2.InvalidNearField(_, _)) => ()
+    _ => fail("Expected InvalidNearField for NE coord_type=2")
+  }
+  // Singular half-wave TL (L = 0.5 lambda -> sin(pi) = 0) fails closed
+  let halfwave_tl = @nec2.parse_nec(
+    "CM singular half-wave TL\nCE\nGW 1 5 0 0 -0.2 0 0 0.2 0.001\nGW 2 5 0.5 0 -0.2 0.5 0 0.2 0.001\n" +
+    "GE 0\nTL 1 3 2 3 100 0.5\nEX 0 1 3 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  match @nec2.solve_nec_at_freq(halfwave_tl, 299.792458) {
+    Err(@nec2.InvalidNetwork(_, _)) => ()
+    _ => fail("Expected InvalidNetwork for singular half-wave TL")
+  }
+  // Self-loop TL rejected at solve time
+  let self_tl = @nec2.parse_nec(
+    "CM self TL\nCE\nGW 1 5 0 0 -0.2 0 0 0.2 0.001\nGE 0\nTL 1 3 1 3 100 0.25\nEX 0 1 3 0 1 0\nEN\n",
+  ).unwrap()
+  match @nec2.solve_nec_at_freq(self_tl, 299.792458) {
+    Err(@nec2.InvalidNetwork(_, _)) => ()
+    _ => fail("Expected InvalidNetwork for self-loop TL")
   }
 }

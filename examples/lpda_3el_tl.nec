@@ -1,0 +1,15 @@
+CM 3-Element Log-Periodic Dipole Array with Crossed TL Phasing Lines (Z0=-200 ohm, 45 segs)
+CM Verifies TL two-port coupling, crossed 180-deg end-fire beamforming (+X), Poynting balance, and NE near-field
+CE
+GW 1 15 0 -0.2025 0 0 0.2025 0 0.002
+GW 2 15 -0.14 -0.234 0 -0.14 0.234 0 0.002
+GW 3 15 -0.3 -0.27 0 -0.3 0.27 0 0.002
+GE 0
+GN -1
+TL 1 8 2 8 -200 0 0 0 0 0
+TL 2 8 3 8 -200 0 0 0 0 0
+EX 0 1 8 0 1 0
+FR 0 5 0 0 279.792458 10
+NE 0 3 1 1 0.25 0 0 0.25 0 0
+RP 0 37 37 1000 0 0 5 10
+EN

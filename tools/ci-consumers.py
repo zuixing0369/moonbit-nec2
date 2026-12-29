@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production CLI contract & boundary test suite for tools/nec2.cjs (42 real subprocess checks)."""
+"""Production CLI contract & boundary test suite for tools/nec2.cjs (50 real subprocess checks)."""
 
 from __future__ import annotations
 
@@ -30,11 +30,11 @@ def run_cli(args, cwd: Path = ROOT, stdin_bytes: bytes | None = None):
 def main() -> int:
     checks = 0
 
-    # 1. --help exits 0 with schema and all 13 subcommands
+    # 1. --help exits 0 with schema and all 15 subcommands
     rc, out, _ = run_cli(["--help"])
     assert rc == 0 and "moonbit.nec2.v1" in out and "--exclusive" in out and "render-html" in out
     for sub in (
-        "inspect", "solve", "sweep", "pattern", "s1p", "two-port", "s2p",
+        "inspect", "solve", "sweep", "pattern", "near-field", "rcs", "s1p", "two-port", "s2p",
         "multi-port", "snp", "audit", "diff", "render-svg", "render-html",
     ):
         assert sub in out
@@ -337,6 +337,71 @@ def main() -> int:
         )
         rc, out, _ = run_cli(["solve", "--freq", "299.792458", "--stdin"], stdin_bytes=gx_deck)
         assert rc == 0 and json.loads(out)["ok"] is True
+        checks += 1
+
+        # 43. inspect lpda_3el_tl.nec reports 2 TL cards and 1 NE card
+        rc, out, _ = run_cli(["inspect", str(EX / "lpda_3el_tl.nec")])
+        assert rc == 0
+        insp_lpda = json.loads(out)
+        assert insp_lpda["num_segments"] == 45
+        assert insp_lpda["num_transmission_lines"] == 2
+        assert insp_lpda["num_near_fields"] == 1
+        checks += 1
+
+        # 44. audit lpda_3el_tl.nec passes 8/8 certification with directional end-fire beam
+        rc, out, _ = run_cli(["audit", str(EX / "lpda_3el_tl.nec")])
+        assert rc == 0
+        cert_lpda = json.loads(out)["certificate"]
+        assert cert_lpda["certified"] is True and cert_lpda["poynting_rel_error"] < 1e-4
+        checks += 1
+
+        # 45. near-field evaluates deck NE card points on lpda_3el_tl.nec
+        nf_file = tdp / "lpda_nf.json"
+        rc, out, _ = run_cli(["near-field", "--out", str(nf_file), "--exclusive", str(EX / "lpda_3el_tl.nec")])
+        assert rc == 0 and nf_file.is_file()
+        nf_res = json.loads(out)["near_field"]
+        assert len(nf_res["samples"]) == 3 and nf_res["max_e_v_per_m"] > 1.0 and nf_res["max_h_a_per_m"] > 0.001
+        checks += 1
+
+        # 46. near-field --point evaluates single Cartesian observation point on dipole_halfwave.nec
+        rc, out, _ = run_cli(["near-field", "--freq", "299.792458", "--point", "50,0,0", str(EX / "dipole_halfwave.nec")])
+        assert rc == 0
+        nf_far = json.loads(out)["near_field"]["samples"][0]
+        wave_imp = nf_far["e_mag_v_per_m"] / nf_far["h_mag_a_per_m"]
+        assert abs(wave_imp - 376.73031346) / 376.73031346 < 1e-3
+        checks += 1
+
+        # 47. near-field fails closed with exit 2 when deck has no NE/NH card and no --point
+        rc, out, _ = run_cli(["near-field", str(EX / "dipole_halfwave.nec")])
+        assert rc == 2 and json.loads(out)["ok"] is False
+        checks += 1
+
+        # 48. rcs computes broadside monostatic RCS (~0.84 lambda^2) & Optical Theorem on dipole_halfwave.nec
+        rcs_file = tdp / "dipole_rcs.json"
+        rc, out, _ = run_cli(["rcs", "--freq", "298.34", "--out", str(rcs_file), "--exclusive", str(EX / "dipole_halfwave.nec")])
+        assert rc == 0 and rcs_file.is_file()
+        rcs_res = json.loads(out)["rcs"]
+        assert 0.82 < rcs_res["monostatic_rcs_over_lambda2"] < 0.89
+        assert rcs_res["optical_theorem_rel_err"] < 1e-4
+        checks += 1
+
+        # 49. rcs --theta 90 --phi 0 --eta 90 cross-pol produces zero backscatter on vertical dipole
+        rc, out, _ = run_cli(["rcs", "--theta", "90", "--phi", "0", "--eta", "90", str(EX / "dipole_halfwave.nec")])
+        assert rc == 0
+        rcs_x = json.loads(out)["rcs"]
+        assert rcs_x["max_induced_current_a"] < 1e-12 and rcs_x["monostatic_rcs_m2"] < 1e-20
+        checks += 1
+
+        # 50. Inline EX 1 plane-wave deck parses & solves cleanly via rcs --stdin
+        ex1_deck = (
+            b"CM EX 1 plane-wave scatterer\nCE\n"
+            b"GW 1 21 0 0 -0.239 0 0 0.239 0.001\n"
+            b"GE 0\nGN -1\nEX 1 1 1 0 90 0 0\nFR 0 1 0 0 298.34 0\nEN\n"
+        )
+        rc, out, _ = run_cli(["rcs", "--stdin"], stdin_bytes=ex1_deck)
+        assert rc == 0
+        rcs_ex1 = json.loads(out)["rcs"]
+        assert 0.82 < rcs_ex1["monostatic_rcs_over_lambda2"] < 0.89 and rcs_ex1["optical_theorem_rel_err"] < 1e-4
         checks += 1
 
     print(f"PASS All {checks}/{checks} CLI consumer contract tests verified via tools/nec2.cjs")

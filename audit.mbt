@@ -71,6 +71,12 @@ pub fn audit_simulation(
         powers_consistent = false
       }
     }
+    if sol.network_loss_w.is_nan() || sol.network_loss_w.is_inf() {
+      all_finite = false
+    }
+    if sol.network_loss_w < min_p_loss {
+      min_p_loss = sol.network_loss_w
+    }
     if sol.currents.length() > 0 {
       let mut sum_loss = 0.0
       for sc in sol.currents {
@@ -87,7 +93,7 @@ pub fn audit_simulation(
       } else {
         1.0e-12
       }
-      if (sum_loss - sol.p_loss_w).abs() > 1.0e-9 * l_scale {
+      if (sum_loss + sol.network_loss_w - sol.p_loss_w).abs() > 1.0e-9 * l_scale {
         powers_consistent = false
       }
     }

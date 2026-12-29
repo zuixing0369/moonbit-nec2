@@ -84,6 +84,12 @@ def main() -> int:
             assert payload["three_port_passive"] is True
             assert payload["three_port_recip_err"] < 1e-12
             assert payload["synth_v_count"] == 3
+            assert payload["lpda_directivity_dbi"] > 5.0
+            assert payload["lpda_poynting_err"] < 1e-3
+            assert payload["lpda_nf_count"] == 3
+            assert payload["lpda_nf_max_e"] > 0.1
+            assert 0.80 < payload["dipole_rcs_lambda2"] < 0.92
+            assert payload["dipole_optical_err"] < 1e-3
             assert payload["s1p_len"] > 200
             assert payload["s2p_len"] > 300
             assert payload["s3p_len"] > 400
@@ -110,6 +116,7 @@ def main() -> int:
                 "three_port_ports",
                 "three_port_passive",
                 "synth_v_count",
+                "lpda_nf_count",
             ):
                 assert cur[k] == base[k], f"Cross-backend mismatch on {k}: js={base[k]} vs {t}={cur[k]}"
             for fk in (
@@ -127,6 +134,11 @@ def main() -> int:
                 "gp_r_in_ohm",
                 "gp_vswr",
                 "three_port_recip_err",
+                "lpda_directivity_dbi",
+                "lpda_poynting_err",
+                "lpda_nf_max_e",
+                "dipole_rcs_lambda2",
+                "dipole_optical_err",
             ):
                 assert abs(cur[fk] - base[fk]) < 1e-11, (
                     f"Float mismatch on {fk}: js={base[fk]} vs {t}={cur[fk]}"

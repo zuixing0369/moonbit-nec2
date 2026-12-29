@@ -146,3 +146,27 @@ test "readme 4-radial ground-plane (GR) and 3-port N-port beamforming (.s3p)" {
   assert_true(s3p.contains("# MHZ S RI R 50"))
 }
 ```
+
+## 8. Crossed-`TL` 3-Element LPDA, 3D Near-Field (`NE`), & Plane-Wave RCS (`EX 1`)
+
+```mbt check
+///|
+test "readme crossed-TL LPDA, 3D near-field (NE), and plane-wave RCS Optical Theorem (EX 1)" {
+  let lpda = @nec2.fixture_lpda_3el_tl()
+  let sol = @nec2.solve_nec_at_freq(lpda, 299.792458).unwrap()
+  assert_true(sol.pattern.max_directivity_dbi > 5.5)
+  assert_true(sol.pattern.front_to_back_db > 14.0)
+  assert_true(sol.poynting_rel_error < 1.0e-4)
+
+  let nf = @nec2.compute_near_field(lpda, 299.792458).unwrap()
+  assert_eq(nf.samples.length(), 3)
+  assert_true(nf.max_e_v_per_m > 1.0 && nf.max_h_a_per_m > 0.001)
+
+  let rcs = @nec2.solve_plane_wave_rcs(@nec2.fixture_halfwave_dipole(), 298.34).unwrap()
+  assert_true(
+    rcs.monostatic_rcs_over_lambda2 > 0.82 &&
+    rcs.monostatic_rcs_over_lambda2 < 0.89,
+  )
+  assert_true(rcs.optical_theorem_rel_err < 1.0e-4)
+}
+```

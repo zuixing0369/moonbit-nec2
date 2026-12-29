@@ -481,3 +481,33 @@ test "general 3-port solve_multi_port_network, synthesize_array_voltages, and To
   )
   assert_true(@nec2.c_abs(@nec2.c_sub(p2a.s21, p2b.s_matrix[2])) < 1.0e-13)
 }
+
+///|
+test "anti-illusion passivity: active negative-conductance NT network fails audit_nec" {
+  let active_nt = @nec2.parse_nec(
+    "CM Active negative-G NT\nCE\n" +
+    "GW 1 11 0 0 -0.239 0 0 0.239 0.001\n" +
+    "GW 2 11 0.25 0 -0.239 0.25 0 0.239 0.001\n" +
+    "GE 0\nGN -1\n" +
+    "NT 1 6 2 6 -0.05 0 0 0 -0.05 0\n" +
+    "EX 0 1 6 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let cert = @nec2.audit_nec(active_nt).unwrap()
+  assert_eq(cert.certified, false)
+  assert_true(cert.failed_checks.contains("non_negative_ohmic_loss"))
+}
+
+///|
+test "anti-illusion tamper detection: mismatched network_loss_w fails audit_simulation" {
+  let sim = @nec2.simulate_nec(@nec2.fixture_lpda_3el_tl()).unwrap()
+  let s0 = sim.solutions[0]
+  // Forge network_loss_w without matching p_loss_w -> audit must catch inconsistency!
+  let tampered_sol : @nec2.FrequencySolution = { ..s0, network_loss_w: 0.002, }
+  let tampered_sim : @nec2.NecSimulationResult = {
+    ..sim,
+    solutions: [tampered_sol],
+  }
+  let cert = @nec2.audit_simulation(tampered_sim).unwrap()
+  assert_eq(cert.certified, false)
+  assert_true(cert.failed_checks.contains("poynting_power_conservation"))
+}

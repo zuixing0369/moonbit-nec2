@@ -49,6 +49,7 @@ REQUIRED = (
     "examples/phased_array_2el.nec",
     "examples/ground_plane_4radial.nec",
     "examples/phased_array_3el.nec",
+    "examples/lpda_3el_tl.nec",
 )
 
 FORBIDDEN_DIRECTORIES = {

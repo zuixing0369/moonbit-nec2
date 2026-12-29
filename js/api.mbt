@@ -32,7 +32,18 @@ fn inspect_deck(deck : @nec2.NecDeck) -> Json {
         "bbox_min": ToJson::to_json(mesh.bbox_min),
         "bbox_max": ToJson::to_json(mesh.bbox_max),
         "num_excitations": ToJson::to_json(deck.excitations.length()),
+        "has_plane_wave": ToJson::to_json(
+          match deck.plane_wave {
+            Some(_) => true
+            None => false
+          },
+        ),
         "num_loads": ToJson::to_json(deck.loads.length()),
+        "num_networks": ToJson::to_json(deck.networks.length()),
+        "num_transmission_lines": ToJson::to_json(
+          deck.transmission_lines.length(),
+        ),
+        "num_near_fields": ToJson::to_json(deck.near_fields.length()),
         "frequency": ToJson::to_json(deck.frequency),
         "frequencies_mhz": ToJson::to_json(deck.frequency.frequencies_mhz()),
         "canonical_sha256_hex": ToJson::to_json(
@@ -71,6 +82,7 @@ fn solve_deck(deck : @nec2.NecDeck, freq_mhz : Double, z0_ohm : Double) -> Json 
         "p_in_w": ToJson::to_json(sol.p_in_w),
         "p_rad_w": ToJson::to_json(sol.p_rad_w),
         "p_loss_w": ToJson::to_json(sol.p_loss_w),
+        "network_loss_w": ToJson::to_json(sol.network_loss_w),
         "radiation_efficiency": ToJson::to_json(sol.radiation_efficiency),
         "poynting_rel_error": ToJson::to_json(sol.poynting_rel_error),
         "linear_residual_rel": ToJson::to_json(sol.linear_residual_rel),
@@ -375,6 +387,74 @@ fn render_html_deck(
               @nec2.render_report_html(deck, sim, cert, title~),
             ),
           }
+      }
+  }
+}
+
+///|
+fn near_field_deck(
+  deck : @nec2.NecDeck,
+  freq_mhz : Double,
+  x : Double,
+  y : Double,
+  z : Double,
+  use_point : Bool,
+) -> Json {
+  let freqs = deck.frequency.frequencies_mhz()
+  let target_f = if freq_mhz > 0.0 {
+    freq_mhz
+  } else {
+    freqs[freqs.length() / 2]
+  }
+  let pts : Array[@nec2.Vec3] = if use_point {
+    [@nec2.vec3(x, y, z)]
+  } else {
+    []
+  }
+  match @nec2.compute_near_field(deck, target_f, points=pts) {
+    Err(e) => error_envelope(e)
+    Ok(nf) =>
+      {
+        "ok": ToJson::to_json(true),
+        "schema": ToJson::to_json(SCHEMA_V1),
+        "near_field": ToJson::to_json(nf),
+      }
+  }
+}
+
+///|
+fn rcs_deck(
+  deck : @nec2.NecDeck,
+  freq_mhz : Double,
+  theta_deg : Double,
+  phi_deg : Double,
+  eta_deg : Double,
+  override_angles : Bool,
+) -> Json {
+  let freqs = deck.frequency.frequencies_mhz()
+  let target_f = if freq_mhz > 0.0 {
+    freq_mhz
+  } else {
+    freqs[freqs.length() / 2]
+  }
+  let res = if override_angles {
+    @nec2.solve_plane_wave_rcs(
+      deck,
+      target_f,
+      theta_inc_deg=theta_deg,
+      phi_inc_deg=phi_deg,
+      eta_deg~,
+    )
+  } else {
+    @nec2.solve_plane_wave_rcs(deck, target_f)
+  }
+  match res {
+    Err(e) => error_envelope(e)
+    Ok(rcs) =>
+      {
+        "ok": ToJson::to_json(true),
+        "schema": ToJson::to_json(SCHEMA_V1),
+        "rcs": ToJson::to_json(rcs),
       }
   }
 }
@@ -710,5 +790,75 @@ pub fn export_snp_bytes_json(data : Bytes, z0_ohm : Double) -> String {
   match @nec2.parse_nec_bytes(data) {
     Err(e) => error_envelope(e).stringify()
     Ok(deck) => export_snp_deck(deck, z0_ohm).stringify()
+  }
+}
+
+///|
+/// Compute 3D near electric (`E`), magnetic (`H`), and Poynting (`S`) fields.
+#export_name("near_field_json")
+pub fn near_field_json(
+  text : String,
+  freq_mhz : Double,
+  x : Double,
+  y : Double,
+  z : Double,
+  use_point : Bool,
+) -> String {
+  match @nec2.parse_nec(text) {
+    Err(e) => error_envelope(e).stringify()
+    Ok(deck) => near_field_deck(deck, freq_mhz, x, y, z, use_point).stringify()
+  }
+}
+
+///|
+/// Compute 3D near fields from raw `.nec` bytes.
+#export_name("near_field_bytes_json")
+pub fn near_field_bytes_json(
+  data : Bytes,
+  freq_mhz : Double,
+  x : Double,
+  y : Double,
+  z : Double,
+  use_point : Bool,
+) -> String {
+  match @nec2.parse_nec_bytes(data) {
+    Err(e) => error_envelope(e).stringify()
+    Ok(deck) => near_field_deck(deck, freq_mhz, x, y, z, use_point).stringify()
+  }
+}
+
+///|
+/// Compute linearly polarized incident plane-wave scattering & Radar Cross Section (RCS).
+#export_name("rcs_json")
+pub fn rcs_json(
+  text : String,
+  freq_mhz : Double,
+  theta_deg : Double,
+  phi_deg : Double,
+  eta_deg : Double,
+  override_angles : Bool,
+) -> String {
+  match @nec2.parse_nec(text) {
+    Err(e) => error_envelope(e).stringify()
+    Ok(deck) =>
+      rcs_deck(deck, freq_mhz, theta_deg, phi_deg, eta_deg, override_angles).stringify()
+  }
+}
+
+///|
+/// Compute plane-wave scattering & RCS from raw `.nec` bytes.
+#export_name("rcs_bytes_json")
+pub fn rcs_bytes_json(
+  data : Bytes,
+  freq_mhz : Double,
+  theta_deg : Double,
+  phi_deg : Double,
+  eta_deg : Double,
+  override_angles : Bool,
+) -> String {
+  match @nec2.parse_nec_bytes(data) {
+    Err(e) => error_envelope(e).stringify()
+    Ok(deck) =>
+      rcs_deck(deck, freq_mhz, theta_deg, phi_deg, eta_deg, override_angles).stringify()
   }
 }

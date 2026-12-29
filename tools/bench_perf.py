@@ -34,13 +34,13 @@ def artifact_cmd(target: str) -> list[str]:
 def main() -> int:
     print(
         "Release end-to-end benchmark: cmd/audit_suite "
-        "(9 multi-frequency antenna fixtures: 59 full MoM solves + 2-port & 3-port [Z]/[S] sweeps + 3D patterns + Poynting audits + SHA-256, median of 5 runs)"
+        "(10 multi-frequency antenna fixtures: 64 full MoM solves + TL coupled LPDA + 2-port & 3-port [Z]/[S] sweeps + 3D patterns + Poynting audits + SHA-256, median of 5 runs)"
     )
     for target in ("js", "wasm-gc", "native"):
         cmd = artifact_cmd(target)
         warm = subprocess.run(cmd, cwd=str(ROOT), check=True, capture_output=True, text=True, encoding="utf-8")
         rows = [json.loads(ln) for ln in warm.stdout.splitlines() if ln.strip().startswith("{")]
-        assert len(rows) == 9 and all(r["certified"] is True for r in rows), (
+        assert len(rows) == 10 and all(r["certified"] is True for r in rows), (
             f"Unexpected audit_suite output on {target}: {len(rows)} rows"
         )
         times_ms = []

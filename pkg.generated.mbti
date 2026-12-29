@@ -63,7 +63,11 @@ pub fn c_zero() -> Complex
 
 pub fn complex_residual_rel(Int32, Array[Complex], Array[Complex], Array[Complex]) -> Double
 
+pub fn compute_near_field(NecDeck, Double, points? : Array[Vec3]) -> Result[NearFieldResult, NecError]
+
 pub fn diff_nec(NecDeck, NecDeck, z0_ohm? : Double, max_z_rel_tol? : Double, max_vswr_tol? : Double, max_gain_tol_db? : Double) -> Result[NecDiffReport, NecError]
+
+pub fn expand_near_field_points(NecDeck) -> Array[Vec3]
 
 pub fn export_touchstone_s1p(NecSimulationResult, z0_ohm? : Double) -> String
 
@@ -80,6 +84,8 @@ pub fn fixture_ground_plane_4radial() -> NecDeck
 pub fn fixture_halfwave_dipole() -> NecDeck
 
 pub fn fixture_loaded_copper_dipole() -> NecDeck
+
+pub fn fixture_lpda_3el_tl() -> NecDeck
 
 pub fn fixture_phased_array_2el() -> NecDeck
 
@@ -122,6 +128,8 @@ pub fn solve_complex_linear(Int32, Array[Complex], Array[Complex]) -> Result[Arr
 pub fn solve_multi_port_network(NecDeck, z0_ohm? : Double) -> Result[MultiPortNetworkResult, NecError]
 
 pub fn solve_nec_at_freq(NecDeck, Double, z0_ohm? : Double) -> Result[FrequencySolution, NecError]
+
+pub fn solve_plane_wave_rcs(NecDeck, Double, theta_inc_deg? : Double, phi_inc_deg? : Double, eta_deg? : Double) -> Result[PlaneWaveRcsResult, NecError]
 
 pub fn solve_two_port_network(NecDeck, z0_ohm? : Double) -> Result[TwoPortNetworkResult, NecError]
 
@@ -210,6 +218,7 @@ pub(all) struct FrequencySolution {
   p_in_w : Double
   p_rad_w : Double
   p_loss_w : Double
+  network_loss_w : Double
   radiation_efficiency : Double
   poynting_rel_error : Double
   linear_residual_rel : Double
@@ -307,6 +316,48 @@ pub(all) struct MultiPortPoint {
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NearFieldCard {
+  is_magnetic : Bool
+  coord_type : Int32
+  nx : Int32
+  ny : Int32
+  nz : Int32
+  x0 : Double
+  y0 : Double
+  z0 : Double
+  dx : Double
+  dy : Double
+  dz : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NearFieldResult {
+  deck_title : String
+  freq_mhz : Double
+  wavelength_m : Double
+  pec_ground : Bool
+  samples : Array[NearFieldSample]
+  max_e_v_per_m : Double
+  max_h_a_per_m : Double
+  max_power_density_w_per_m2 : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NearFieldSample {
+  position : Vec3
+  ex : Complex
+  ey : Complex
+  ez : Complex
+  hx : Complex
+  hy : Complex
+  hz : Complex
+  e_mag_v_per_m : Double
+  h_mag_a_per_m : Double
+  poynting_vec : Vec3
+  poynting_mag_w_per_m2 : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct NecAuditCertificate {
   certified : Bool
   deck_title : String
@@ -331,10 +382,14 @@ pub(all) struct NecDeck {
   geometry_cards : Array[GeometryCard]
   ge_flag : GroundEndFlag
   excitations : Array[ExcitationCard]
+  plane_wave : PlaneWaveCard?
   loads : Array[LoadCard]
+  networks : Array[NetworkCard]
+  transmission_lines : Array[TransmissionLineCard]
   ground : GroundKind
   frequency : FrequencyCard
   pattern : PatternCard?
+  near_fields : Array[NearFieldCard]
 }
 pub fn NecDeck::connects_ground_images(Self) -> Bool
 pub fn NecDeck::has_pec_ground(Self) -> Bool
@@ -368,6 +423,8 @@ pub(all) enum NecError {
   InvalidGround(Int32, String)
   InvalidFrequency(Int32, String)
   InvalidPattern(Int32, String)
+  InvalidNetwork(Int32, String)
+  InvalidNearField(Int32, String)
   NoWireSegments
   NoExcitation
   SingularMatrix(Int32)
@@ -386,6 +443,20 @@ pub(all) struct NecSimulationResult {
   min_vswr : Double
   min_vswr_freq_mhz : Double
   max_gain_dbi : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct NetworkCard {
+  tag1 : Int32
+  seg1 : Int32
+  tag2 : Int32
+  seg2 : Int32
+  y11_re : Double
+  y11_im : Double
+  y12_re : Double
+  y12_im : Double
+  y22_re : Double
+  y22_im : Double
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
@@ -415,6 +486,33 @@ pub(all) struct PatternPoint {
   intensity_w_sr : Double
   directivity_dbi : Double
   gain_dbi : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlaneWaveCard {
+  theta_deg : Double
+  phi_deg : Double
+  eta_deg : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlaneWaveRcsResult {
+  deck_title : String
+  canonical_sha256_hex : String
+  freq_mhz : Double
+  wavelength_m : Double
+  theta_inc_deg : Double
+  phi_inc_deg : Double
+  eta_deg : Double
+  monostatic_rcs_m2 : Double
+  monostatic_rcs_dbsm : Double
+  monostatic_rcs_over_lambda2 : Double
+  forward_rcs_m2 : Double
+  total_scattering_cross_section_m2 : Double
+  extinction_cross_section_m2 : Double
+  optical_theorem_rel_err : Double
+  linear_residual_rel : Double
+  max_induced_current_a : Double
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
@@ -472,6 +570,20 @@ pub(all) struct TransformCard {
   dy : Double
   dz : Double
   start_tag : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TransmissionLineCard {
+  tag1 : Int32
+  seg1 : Int32
+  tag2 : Int32
+  seg2 : Int32
+  z0_ohm : Double
+  length_m : Double
+  y1_re : Double
+  y1_im : Double
+  y2_re : Double
+  y2_im : Double
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)

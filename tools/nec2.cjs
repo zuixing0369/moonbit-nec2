@@ -15,6 +15,8 @@ Usage:
   node tools/nec2.cjs solve [--freq <MHz>] [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs sweep [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs pattern [--freq <MHz>] [--out <file> [--exclusive]] <input | --stdin | ->
+  node tools/nec2.cjs near-field [--freq <MHz>] [--point <x,y,z>] [--out <file> [--exclusive]] <input | --stdin | ->
+  node tools/nec2.cjs rcs [--freq <MHz>] [--theta <deg>] [--phi <deg>] [--eta <deg>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs s1p [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs two-port [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
   node tools/nec2.cjs s2p [--z0 <ohm>] [--out <file> [--exclusive]] <input | --stdin | ->
@@ -29,6 +31,10 @@ Options:
   --stdin              Read .nec card deck bytes from stdin (equivalent to '-')
   --freq <MHz>         Target single frequency in MHz (default: center of deck FR sweep)
   --z0 <ohm>           Reference characteristic impedance in ohms (default: 50.0)
+  --point <x,y,z>      Single Cartesian observation point in meters for near-field (otherwise uses deck NE/NH cards)
+  --theta <deg>        Incident polar angle in degrees for rcs (overrides deck EX 1 / default 90)
+  --phi <deg>          Incident azimuth angle in degrees for rcs (overrides deck EX 1 / default 0)
+  --eta <deg>          Incident polarization tilt in degrees for rcs (overrides deck EX 1 / default 0)
   --mode <mode>        SVG chart mode for render-svg: polar (default), smith, or vswr
   --title <text>       Optional chart/report title override
   --out <file>         Write primary output to <file> (Touchstone .s1p/.s2p/.sNp / SVG / HTML / JSON)
@@ -226,6 +232,10 @@ function parseArgs(argv) {
     maxZRel: 1e-6,
     maxVswr: 0.05,
     maxGainDb: 0.05,
+    point: null,
+    theta: null,
+    phi: null,
+    eta: null,
   };
   const positional = [];
 
@@ -269,6 +279,24 @@ function parseArgs(argv) {
       opts.maxVswr = parseFloatOpt(a, needVal(a, i++));
     } else if (a === "--max-gain-db") {
       opts.maxGainDb = parseFloatOpt(a, needVal(a, i++));
+    } else if (a === "--point") {
+      const rawPt = needVal(a, i++);
+      const parts = rawPt.split(",");
+      if (parts.length !== 3) {
+        console.error(`Invalid --point '${rawPt}' (expected x,y,z in meters)`);
+        process.exit(2);
+      }
+      opts.point = [
+        parseFloatOpt("--point.x", parts[0]),
+        parseFloatOpt("--point.y", parts[1]),
+        parseFloatOpt("--point.z", parts[2]),
+      ];
+    } else if (a === "--theta") {
+      opts.theta = parseFloatOpt(a, needVal(a, i++));
+    } else if (a === "--phi") {
+      opts.phi = parseFloatOpt(a, needVal(a, i++));
+    } else if (a === "--eta") {
+      opts.eta = parseFloatOpt(a, needVal(a, i++));
     } else if (a === "-") {
       positional.push("-");
     } else if (a.startsWith("--")) {
@@ -352,6 +380,43 @@ function main() {
   if (cmd === "pattern") {
     const bytes = getSingleInput(opts, positional);
     const raw = core.pattern_bytes_json(bytes, opts.freq);
+    const parsed = JSON.parse(raw);
+    const pretty = JSON.stringify(parsed, null, 2) + "\n";
+    if (!parsed.ok) {
+      writeStdoutAndExit(pretty, 2);
+      return;
+    }
+    if (opts.out) writeFileOutput(opts.out, pretty, opts.exclusive);
+    writeStdoutAndExit(pretty, 0);
+    return;
+  }
+
+  if (cmd === "near-field") {
+    const bytes = getSingleInput(opts, positional);
+    const usePoint = opts.point !== null;
+    const x = usePoint ? opts.point[0] : 0.0;
+    const y = usePoint ? opts.point[1] : 0.0;
+    const z = usePoint ? opts.point[2] : 0.0;
+    const raw = core.near_field_bytes_json(bytes, opts.freq, x, y, z, usePoint);
+    const parsed = JSON.parse(raw);
+    const pretty = JSON.stringify(parsed, null, 2) + "\n";
+    if (!parsed.ok) {
+      writeStdoutAndExit(pretty, 2);
+      return;
+    }
+    if (opts.out) writeFileOutput(opts.out, pretty, opts.exclusive);
+    writeStdoutAndExit(pretty, 0);
+    return;
+  }
+
+  if (cmd === "rcs") {
+    const bytes = getSingleInput(opts, positional);
+    const override =
+      opts.theta !== null || opts.phi !== null || opts.eta !== null;
+    const th = opts.theta !== null ? opts.theta : 90.0;
+    const ph = opts.phi !== null ? opts.phi : 0.0;
+    const et = opts.eta !== null ? opts.eta : 0.0;
+    const raw = core.rcs_bytes_json(bytes, opts.freq, th, ph, et, override);
     const parsed = JSON.parse(raw);
     const pretty = JSON.stringify(parsed, null, 2) + "\n";
     if (!parsed.ok) {

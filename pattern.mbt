@@ -309,6 +309,35 @@ fn safe_db(ratio : Double) -> Double {
 }
 
 ///|
+/// Integrate total far-field radiated power `P_rad` (W) via 24-pt Gauss-Legendre in `cos(theta)`
+/// x 36-pt uniform azimuth `phi` (upper hemisphere when `pec_ground == true`).
+fn integrate_radiated_power(
+  bases : Array[Array[BasisPiece]],
+  currents : Array[Complex],
+  k : Double,
+  pec : Bool,
+) -> Double {
+  let n_phi_quad = 36
+  let dphi_quad = 2.0 * PI / n_phi_quad.to_double()
+  let mut p_rad_w = 0.0
+  let mut it = 0
+  while it < 24 {
+    let cos_th = if pec { 0.5 * (gl24_x[it] + 1.0) } else { gl24_x[it] }
+    let wt_th = if pec { 0.5 * gl24_w[it] } else { gl24_w[it] }
+    let th = @math.acos(cos_th)
+    let mut ip = 0
+    while ip < n_phi_quad {
+      let ph = ip.to_double() * dphi_quad
+      let (_, _, u) = eval_far_field_dir(bases, currents, k, pec, th, ph)
+      p_rad_w = p_rad_w + u * wt_th * dphi_quad
+      ip = ip + 1
+    }
+    it = it + 1
+  }
+  p_rad_w
+}
+
+///|
 /// Compute the 3D far-field radiation pattern, exact Gauss-Legendre spherical radiated
 /// power `P_rad`, directivity, gain, front-to-back ratio, and E/H-plane HPBWs.
 fn compute_radiation_pattern(
@@ -602,4 +631,354 @@ pub fn sample_principal_plane_cut(
     i = i + 1
   }
   Ok(out)
+}
+
+///|
+/// Expand all `NE`/`NH` cards in a `NecDeck` into ordered 3D Cartesian observation points (meters).
+/// - Rectangular (`coord_type == 0`): `z` outer, `y` middle, `x` inner (`x` varies fastest).
+/// - NEC-2 spherical (`coord_type == 1`: `r, phi_deg, theta_deg`): `theta` outer, `phi` middle, `r` inner (`r` varies fastest).
+pub fn expand_near_field_points(deck : NecDeck) -> Array[Vec3] {
+  let pts : Array[Vec3] = []
+  for nf in deck.near_fields {
+    if nf.coord_type == 0 {
+      let mut iz = 0
+      while iz < nf.nz {
+        let z = nf.z0 + iz.to_double() * nf.dz
+        let mut iy = 0
+        while iy < nf.ny {
+          let y = nf.y0 + iy.to_double() * nf.dy
+          let mut ix = 0
+          while ix < nf.nx {
+            let x = nf.x0 + ix.to_double() * nf.dx
+            pts.push(vec3(x, y, z))
+            ix = ix + 1
+          }
+          iy = iy + 1
+        }
+        iz = iz + 1
+      }
+    } else {
+      let mut it = 0
+      while it < nf.nz {
+        let th_rad = (nf.z0 + it.to_double() * nf.dz) * DEG_TO_RAD
+        let st = @math.sin(th_rad)
+        let ct = @math.cos(th_rad)
+        let mut ip = 0
+        while ip < nf.ny {
+          let ph_rad = (nf.y0 + ip.to_double() * nf.dy) * DEG_TO_RAD
+          let sp = @math.sin(ph_rad)
+          let cp = @math.cos(ph_rad)
+          let mut ir = 0
+          while ir < nf.nx {
+            let r = nf.x0 + ir.to_double() * nf.dx
+            pts.push(vec3(r * st * cp, r * st * sp, r * ct))
+            ir = ir + 1
+          }
+          ip = ip + 1
+        }
+        it = it + 1
+      }
+    }
+  }
+  pts
+}
+
+///|
+/// Evaluate exact 3D complex electric (`E`) and magnetic (`H`) fields at one observation point `obs`.
+fn eval_near_field_point(
+  bases : Array[Array[BasisPiece]],
+  currents : Array[Complex],
+  k : Double,
+  pec_ground : Bool,
+  obs : Vec3,
+) -> NearFieldSample {
+  if pec_ground && obs.z < -1.0e-9 {
+    return {
+      position: obs,
+      ex: c_zero(),
+      ey: c_zero(),
+      ez: c_zero(),
+      hx: c_zero(),
+      hy: c_zero(),
+      hz: c_zero(),
+      e_mag_v_per_m: 0.0,
+      h_mag_a_per_m: 0.0,
+      poynting_vec: vec3(0.0, 0.0, 0.0),
+      poynting_mag_w_per_m2: 0.0,
+    }
+  }
+
+  let mut ax_re = 0.0
+  let mut ax_im = 0.0
+  let mut ay_re = 0.0
+  let mut ay_im = 0.0
+  let mut az_re = 0.0
+  let mut az_im = 0.0
+
+  let mut qx_re = 0.0
+  let mut qx_im = 0.0
+  let mut qy_re = 0.0
+  let mut qy_im = 0.0
+  let mut qz_re = 0.0
+  let mut qz_im = 0.0
+
+  let mut hx_re = 0.0
+  let mut hx_im = 0.0
+  let mut hy_re = 0.0
+  let mut hy_im = 0.0
+  let mut hz_re = 0.0
+  let mut hz_im = 0.0
+
+  let n = currents.length()
+  let mut i = 0
+  while i < n {
+    let cur = currents[i]
+    let cur_re = cur.re
+    let cur_im = cur.im
+    let pcs = bases[i]
+    let mut p_idx = 0
+    while p_idx < pcs.length() {
+      let pc = pcs[p_idx]
+      let df = pc.f1 - pc.f0
+      let len = pc.length
+      let a2 = pc.radius * pc.radius
+      let passes = if pec_ground { 2 } else { 1 }
+      let mut pass = 0
+      while pass < passes {
+        let is_img = pass == 1
+        let q0x = pc.p0.x
+        let q0y = pc.p0.y
+        let q0z = if is_img { -pc.p0.z } else { pc.p0.z }
+        let dx_p = pc.d.x
+        let dy_p = pc.d.y
+        let dz_p = if is_img { -pc.d.z } else { pc.d.z }
+        let cx_p = pc.center.x
+        let cy_p = pc.center.y
+        let cz_p = if is_img { -pc.center.z } else { pc.center.z }
+        let jx = if is_img { -pc.tangent.x } else { pc.tangent.x }
+        let jy = if is_img { -pc.tangent.y } else { pc.tangent.y }
+        let jz = pc.tangent.z
+        let fp_eff = if is_img { -pc.fp } else { pc.fp }
+
+        let dcx = obs.x - cx_p
+        let dcy = obs.y - cy_p
+        let dcz = obs.z - cz_p
+        let dist_c = (dcx * dcx + dcy * dcy + dcz * dcz).sqrt()
+        let use_gl16 = dist_c < 2.5 * len
+        let nq = if use_gl16 { 16 } else { 8 }
+
+        let mut qi = 0
+        while qi < nq {
+          let u = if use_gl16 { gl16_x[qi] } else { gl8_x[qi] }
+          let wu = (if use_gl16 { gl16_w[qi] } else { gl8_w[qi] }) * len
+          let rx = obs.x - (q0x + u * dx_p)
+          let ry = obs.y - (q0y + u * dy_p)
+          let rz = obs.z - (q0z + u * dz_p)
+          let dist2 = rx * rx + ry * ry + rz * rz
+          let r = if dist2 < a2 { (dist2 + a2).sqrt() } else { dist2.sqrt() }
+          let inv_r = 1.0 / r
+          let inv_r3 = inv_r * inv_r * inv_r
+          let kr = k * r
+          let ckr = @math.cos(kr)
+          let skr = @math.sin(kr)
+
+          let g_re = ckr * inv_r
+          let g_im = -skr * inv_r
+          let k_re = (ckr + kr * skr) * inv_r3
+          let k_im = (kr * ckr - skr) * inv_r3
+
+          let fv = pc.f0 + u * df
+          let w_vec = wu * fv
+          let cv_re = w_vec * (cur_re * g_re - cur_im * g_im)
+          let cv_im = w_vec * (cur_re * g_im + cur_im * g_re)
+          ax_re = ax_re + jx * cv_re
+          ax_im = ax_im + jx * cv_im
+          ay_re = ay_re + jy * cv_re
+          ay_im = ay_im + jy * cv_im
+          az_re = az_re + jz * cv_re
+          az_im = az_im + jz * cv_im
+
+          let w_chg = wu * fp_eff
+          let cq_re = w_chg * (cur_re * k_re - cur_im * k_im)
+          let cq_im = w_chg * (cur_re * k_im + cur_im * k_re)
+          qx_re = qx_re + rx * cq_re
+          qx_im = qx_im + rx * cq_im
+          qy_re = qy_re + ry * cq_re
+          qy_im = qy_im + ry * cq_im
+          qz_re = qz_re + rz * cq_re
+          qz_im = qz_im + rz * cq_im
+
+          let ch_re = w_vec * (cur_re * k_re - cur_im * k_im)
+          let ch_im = w_vec * (cur_re * k_im + cur_im * k_re)
+          let crx = jy * rz - jz * ry
+          let cry = jz * rx - jx * rz
+          let crz = jx * ry - jy * rx
+          hx_re = hx_re + crx * ch_re
+          hx_im = hx_im + crx * ch_im
+          hy_re = hy_re + cry * ch_re
+          hy_im = hy_im + cry * ch_im
+          hz_re = hz_re + crz * ch_re
+          hz_im = hz_im + crz * ch_im
+
+          qi = qi + 1
+        }
+        pass = pass + 1
+      }
+      p_idx = p_idx + 1
+    }
+    i = i + 1
+  }
+
+  let inv_4pi = 1.0 / (4.0 * PI)
+  let e_vec_scale = -k * ETA0_OHM * inv_4pi
+  let e_chg_scale = ETA0_OHM / k * inv_4pi
+  let ex = c_new(
+    -e_vec_scale * ax_im - e_chg_scale * qx_im,
+    e_vec_scale * ax_re + e_chg_scale * qx_re,
+  )
+  let ey = c_new(
+    -e_vec_scale * ay_im - e_chg_scale * qy_im,
+    e_vec_scale * ay_re + e_chg_scale * qy_re,
+  )
+  let ez = c_new(
+    -e_vec_scale * az_im - e_chg_scale * qz_im,
+    e_vec_scale * az_re + e_chg_scale * qz_re,
+  )
+  let hx = c_new(hx_re * inv_4pi, hx_im * inv_4pi)
+  let hy = c_new(hy_re * inv_4pi, hy_im * inv_4pi)
+  let hz = c_new(hz_re * inv_4pi, hz_im * inv_4pi)
+
+  let sx = 0.5 *
+    (ey.re * hz.re + ey.im * hz.im - (ez.re * hy.re + ez.im * hy.im))
+  let sy = 0.5 *
+    (ez.re * hx.re + ez.im * hx.im - (ex.re * hz.re + ex.im * hz.im))
+  let sz = 0.5 *
+    (ex.re * hy.re + ex.im * hy.im - (ey.re * hx.re + ey.im * hx.im))
+  let e_mag = (c_abs2(ex) + c_abs2(ey) + c_abs2(ez)).sqrt()
+  let h_mag = (c_abs2(hx) + c_abs2(hy) + c_abs2(hz)).sqrt()
+  let s_mag = (sx * sx + sy * sy + sz * sz).sqrt()
+
+  {
+    position: obs,
+    ex,
+    ey,
+    ez,
+    hx,
+    hy,
+    hz,
+    e_mag_v_per_m: e_mag,
+    h_mag_a_per_m: h_mag,
+    poynting_vec: vec3(sx, sy, sz),
+    poynting_mag_w_per_m2: s_mag,
+  }
+}
+
+///|
+/// Evaluate exact 3D near electric (`E`, V/m), magnetic (`H`, A/m), and Poynting (`S`, W/m^2) fields
+/// of a `NecDeck` at `freq_mhz`. If `points` is empty, automatically expands observation points
+/// from the deck's `NE`/`NH` cards. Supports both `EX 0` voltage-driven and `EX 1` scattered currents.
+pub fn compute_near_field(
+  deck : NecDeck,
+  freq_mhz : Double,
+  points~ : Array[Vec3] = [],
+) -> Result[NearFieldResult, NecError] {
+  if freq_mhz <= 0.0 || freq_mhz.is_nan() || freq_mhz.is_inf() {
+    return Err(
+      InvalidParameter("freq_mhz must be strictly positive and finite"),
+    )
+  }
+  let obs_pts = if points.length() > 0 {
+    points
+  } else {
+    expand_near_field_points(deck)
+  }
+  if obs_pts.length() == 0 {
+    return Err(
+      InvalidNearField(
+        0, "no near-field observation points provided and deck defines no NE/NH cards",
+      ),
+    )
+  }
+  let mesh = match build_wire_mesh(deck) {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let n = mesh.segments.length()
+  let bases = build_basis_functions(mesh)
+  let freq_hz = freq_mhz * 1.0e6
+  let wavelength_m = C0_M_PER_S / freq_hz
+  let k = 2.0 * PI / wavelength_m
+
+  let (z_mat, _, _) = match assemble_mom_matrix(deck, mesh, bases, freq_hz) {
+    Ok(tup) => tup
+    Err(e) => return Err(e)
+  }
+  let (net_ports, y_net) = match build_port_network(deck, mesh, k) {
+    Ok(tup) => tup
+    Err(e) => return Err(e)
+  }
+
+  let currents_vec : Array[Complex] = if deck.excitations.length() > 0 {
+    let rhs : Array[Complex] = Array::make(n, c_zero())
+    let clamped : Array[Int32] = []
+    for ex in deck.excitations {
+      let seg_idx = match resolve_segment_index(mesh, ex.tag, ex.segment) {
+        Ok(idx) => idx
+        Err(e) => return Err(e)
+      }
+      rhs[seg_idx] = c_add(rhs[seg_idx], c_new(ex.voltage_re, ex.voltage_im))
+      clamped.push(seg_idx)
+    }
+    match solve_coupled_system(n, z_mat, rhs, net_ports, y_net, clamped) {
+      Ok(tup) => tup.0
+      Err(e) => return Err(e)
+    }
+  } else {
+    match deck.plane_wave {
+      Some(pw) => {
+        let rhs_inc = build_plane_wave_rhs(
+          bases,
+          k,
+          mesh.pec_ground,
+          pw.theta_deg * DEG_TO_RAD,
+          pw.phi_deg * DEG_TO_RAD,
+          pw.eta_deg * DEG_TO_RAD,
+        )
+        match solve_coupled_system(n, z_mat, rhs_inc, net_ports, y_net, []) {
+          Ok(tup) => tup.0
+          Err(e) => return Err(e)
+        }
+      }
+      None => return Err(NoExcitation)
+    }
+  }
+
+  let samples : Array[NearFieldSample] = []
+  let mut max_e = 0.0
+  let mut max_h = 0.0
+  let mut max_s = 0.0
+  for pt in obs_pts {
+    let s = eval_near_field_point(bases, currents_vec, k, mesh.pec_ground, pt)
+    if s.e_mag_v_per_m > max_e {
+      max_e = s.e_mag_v_per_m
+    }
+    if s.h_mag_a_per_m > max_h {
+      max_h = s.h_mag_a_per_m
+    }
+    if s.poynting_mag_w_per_m2 > max_s {
+      max_s = s.poynting_mag_w_per_m2
+    }
+    samples.push(s)
+  }
+
+  Ok({
+    deck_title: deck.title(),
+    freq_mhz,
+    wavelength_m,
+    pec_ground: mesh.pec_ground,
+    samples,
+    max_e_v_per_m: max_e,
+    max_h_a_per_m: max_h,
+    max_power_density_w_per_m2: max_s,
+  })
 }

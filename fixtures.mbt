@@ -22,7 +22,10 @@ pub fn fixture_halfwave_dipole() -> NecDeck {
     ],
     ge_flag: FreeSpace,
     excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
     pattern: Some({
@@ -34,6 +37,7 @@ pub fn fixture_halfwave_dipole() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -62,7 +66,10 @@ pub fn fixture_quarterwave_monopole() -> NecDeck {
     ],
     ge_flag: PecGroundImage,
     excitations: [{ tag: 1, segment: 1, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: PerfectGround,
     frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
     pattern: Some({
@@ -74,6 +81,7 @@ pub fn fixture_quarterwave_monopole() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -125,7 +133,10 @@ pub fn fixture_yagi_3el() -> NecDeck {
     ],
     ge_flag: FreeSpace,
     excitations: [{ tag: 2, segment: 8, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 5, start_mhz: 289.792458, step: 5.0, },
     pattern: Some({
@@ -137,6 +148,7 @@ pub fn fixture_yagi_3el() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -165,10 +177,13 @@ pub fn fixture_loaded_copper_dipole() -> NecDeck {
     ],
     ge_flag: FreeSpace,
     excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
     loads: [
       { kind: WireConductivity(5.8e7), tag: 1, seg_start: 0, seg_end: 0, },
       { kind: SeriesRlc(25.0, 0.0, 0.0), tag: 1, seg_start: 11, seg_end: 11, },
     ],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 5, start_mhz: 279.792458, step: 10.0, },
     pattern: Some({
@@ -180,6 +195,7 @@ pub fn fixture_loaded_copper_dipole() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -208,7 +224,10 @@ pub fn fixture_dipole_scaled_cm() -> NecDeck {
     ],
     ge_flag: FreeSpace,
     excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
     pattern: Some({
@@ -220,6 +239,7 @@ pub fn fixture_dipole_scaled_cm() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -248,7 +268,10 @@ pub fn fixture_dipole_scaled_inches() -> NecDeck {
     ],
     ge_flag: FreeSpace,
     excitations: [{ tag: 1, segment: 11, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 9, start_mhz: 259.792458, step: 10.0, },
     pattern: Some({
@@ -260,6 +283,7 @@ pub fn fixture_dipole_scaled_inches() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -305,7 +329,10 @@ pub fn fixture_phased_array_2el() -> NecDeck {
       { tag: 1, segment: 8, voltage_re: 1.0, voltage_im: 0.0, },
       { tag: 2, segment: 8, voltage_re: 0.0, voltage_im: -1.0, },
     ],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 5, start_mhz: 279.792458, step: 10.0, },
     pattern: Some({
@@ -317,6 +344,7 @@ pub fn fixture_phased_array_2el() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -359,7 +387,10 @@ pub fn fixture_ground_plane_4radial() -> NecDeck {
     ],
     ge_flag: FreeSpace,
     excitations: [{ tag: 5, segment: 1, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 5, start_mhz: 279.792458, step: 10.0, },
     pattern: Some({
@@ -371,6 +402,7 @@ pub fn fixture_ground_plane_4radial() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
   }
 }
 
@@ -415,7 +447,10 @@ pub fn fixture_phased_array_3el() -> NecDeck {
       { tag: 2, segment: 7, voltage_re: 0.0, voltage_im: -1.0, },
       { tag: 3, segment: 7, voltage_re: -1.0, voltage_im: 0.0, },
     ],
+    plane_wave: None,
     loads: [],
+    networks: [],
+    transmission_lines: [],
     ground: FreeSpace,
     frequency: { mode: Linear, count: 3, start_mhz: 289.792458, step: 10.0, },
     pattern: Some({
@@ -427,5 +462,115 @@ pub fn fixture_phased_array_3el() -> NecDeck {
       theta_step_deg: 5.0,
       phi_step_deg: 10.0,
     }),
+    near_fields: [],
+  }
+}
+
+///|
+/// Built-in Fixture 10: 3-Element Log-Periodic Dipole Array (LPDA) interconnected by
+/// crossed 180-degree phase-reversed `TL` transmission lines (`Z0 = -200 ohm`, `45` segs),
+/// driven only at the front shortest element (`tag 1 seg 8`), radiating end-fire toward `+X`,
+/// with an axial `NE` near-field probe line.
+pub fn fixture_lpda_3el_tl() -> NecDeck {
+  {
+    comments: [
+      "3-Element Log-Periodic Dipole Array with Crossed TL Phasing Lines (Z0=-200 ohm, 45 segs)",
+      "Verifies TL two-port coupling, crossed 180-deg end-fire beamforming (+X), Poynting balance, and NE near-field",
+    ],
+    geometry_cards: [
+      Gw({
+        tag: 1,
+        segments: 15,
+        x1: 0.0,
+        y1: -0.2025,
+        z1: 0.0,
+        x2: 0.0,
+        y2: 0.2025,
+        z2: 0.0,
+        radius: 0.002,
+        taper: None,
+      }),
+      Gw({
+        tag: 2,
+        segments: 15,
+        x1: -0.14,
+        y1: -0.234,
+        z1: 0.0,
+        x2: -0.14,
+        y2: 0.234,
+        z2: 0.0,
+        radius: 0.002,
+        taper: None,
+      }),
+      Gw({
+        tag: 3,
+        segments: 15,
+        x1: -0.3,
+        y1: -0.27,
+        z1: 0.0,
+        x2: -0.3,
+        y2: 0.27,
+        z2: 0.0,
+        radius: 0.002,
+        taper: None,
+      }),
+    ],
+    ge_flag: FreeSpace,
+    excitations: [{ tag: 1, segment: 8, voltage_re: 1.0, voltage_im: 0.0, }],
+    plane_wave: None,
+    loads: [],
+    networks: [],
+    transmission_lines: [
+      {
+        tag1: 1,
+        seg1: 8,
+        tag2: 2,
+        seg2: 8,
+        z0_ohm: -200.0,
+        length_m: 0.0,
+        y1_re: 0.0,
+        y1_im: 0.0,
+        y2_re: 0.0,
+        y2_im: 0.0,
+      },
+      {
+        tag1: 2,
+        seg1: 8,
+        tag2: 3,
+        seg2: 8,
+        z0_ohm: -200.0,
+        length_m: 0.0,
+        y1_re: 0.0,
+        y1_im: 0.0,
+        y2_re: 0.0,
+        y2_im: 0.0,
+      },
+    ],
+    ground: FreeSpace,
+    frequency: { mode: Linear, count: 5, start_mhz: 279.792458, step: 10.0, },
+    pattern: Some({
+      n_theta: 37,
+      n_phi: 37,
+      xnda: 1000,
+      theta_start_deg: 0.0,
+      phi_start_deg: 0.0,
+      theta_step_deg: 5.0,
+      phi_step_deg: 10.0,
+    }),
+    near_fields: [
+      {
+        is_magnetic: false,
+        coord_type: 0,
+        nx: 3,
+        ny: 1,
+        nz: 1,
+        x0: 0.25,
+        y0: 0.0,
+        z0: 0.0,
+        dx: 0.25,
+        dy: 0.0,
+        dz: 0.0,
+      },
+    ],
   }
 }

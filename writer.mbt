@@ -244,6 +244,54 @@ pub fn serialize_nec(deck : NecDeck) -> String {
     PerfectGround => sb.write_string("GN 1\n")
   }
 
+  for nt in deck.networks {
+    sb.write_string("NT ")
+    sb.write_string(nt.tag1.to_string())
+    sb.write_char(' ')
+    sb.write_string(nt.seg1.to_string())
+    sb.write_char(' ')
+    sb.write_string(nt.tag2.to_string())
+    sb.write_char(' ')
+    sb.write_string(nt.seg2.to_string())
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nt.y11_re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nt.y11_im))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nt.y12_re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nt.y12_im))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nt.y22_re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nt.y22_im))
+    sb.write_char('\n')
+  }
+
+  for tl in deck.transmission_lines {
+    sb.write_string("TL ")
+    sb.write_string(tl.tag1.to_string())
+    sb.write_char(' ')
+    sb.write_string(tl.seg1.to_string())
+    sb.write_char(' ')
+    sb.write_string(tl.tag2.to_string())
+    sb.write_char(' ')
+    sb.write_string(tl.seg2.to_string())
+    sb.write_char(' ')
+    sb.write_string(fmt_num(tl.z0_ohm))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(tl.length_m))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(tl.y1_re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(tl.y1_im))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(tl.y2_re))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(tl.y2_im))
+    sb.write_char('\n')
+  }
+
   for ex in deck.excitations {
     sb.write_string("EX 0 ")
     sb.write_string(ex.tag.to_string())
@@ -254,6 +302,19 @@ pub fn serialize_nec(deck : NecDeck) -> String {
     sb.write_char(' ')
     sb.write_string(fmt_num(ex.voltage_im))
     sb.write_char('\n')
+  }
+
+  match deck.plane_wave {
+    Some(pw) => {
+      sb.write_string("EX 1 1 1 0 ")
+      sb.write_string(fmt_num(pw.theta_deg))
+      sb.write_char(' ')
+      sb.write_string(fmt_num(pw.phi_deg))
+      sb.write_char(' ')
+      sb.write_string(fmt_num(pw.eta_deg))
+      sb.write_char('\n')
+    }
+    None => ()
   }
 
   let fr_mode = match deck.frequency.mode {
@@ -269,6 +330,30 @@ pub fn serialize_nec(deck : NecDeck) -> String {
   sb.write_char(' ')
   sb.write_string(fmt_num(deck.frequency.step))
   sb.write_char('\n')
+
+  for nf in deck.near_fields {
+    sb.write_string(if nf.is_magnetic { "NH " } else { "NE " })
+    sb.write_string(nf.coord_type.to_string())
+    sb.write_char(' ')
+    sb.write_string(nf.nx.to_string())
+    sb.write_char(' ')
+    sb.write_string(nf.ny.to_string())
+    sb.write_char(' ')
+    sb.write_string(nf.nz.to_string())
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nf.x0))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nf.y0))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nf.z0))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nf.dx))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nf.dy))
+    sb.write_char(' ')
+    sb.write_string(fmt_num(nf.dz))
+    sb.write_char('\n')
+  }
 
   match deck.pattern {
     Some(rp) => {
@@ -306,7 +391,7 @@ pub fn export_touchstone_s1p(
   let z0c = c_new(z0, 0.0)
   let sb = StringBuilder(capacity=512)
   sb.write_string(
-    "! Touchstone 1.0 S1P exported by moonbit-nec2 (zuixing0369/nec2@0.2.0)\n",
+    "! Touchstone 1.0 S1P exported by moonbit-nec2 (zuixing0369/nec2@0.3.0)\n",
   )
   sb.write_string("! Antenna: ")
   sb.write_string(sim.deck_title)
@@ -337,7 +422,7 @@ pub fn export_touchstone_s1p(
 pub fn export_touchstone_s2p(net : TwoPortNetworkResult) -> String {
   let sb = StringBuilder(capacity=768)
   sb.write_string(
-    "! Touchstone 1.0 S2P exported by moonbit-nec2 (zuixing0369/nec2@0.2.0)\n",
+    "! Touchstone 1.0 S2P exported by moonbit-nec2 (zuixing0369/nec2@0.3.0)\n",
   )
   sb.write_string("! Antenna: ")
   sb.write_string(net.deck_title)
@@ -391,7 +476,7 @@ pub fn export_touchstone_snp(net : MultiPortNetworkResult) -> String {
   let sb = StringBuilder(capacity=1024)
   sb.write_string("! Touchstone 1.0 S")
   sb.write_string(m.to_string())
-  sb.write_string("P exported by moonbit-nec2 (zuixing0369/nec2@0.2.0)\n")
+  sb.write_string("P exported by moonbit-nec2 (zuixing0369/nec2@0.3.0)\n")
   sb.write_string("! Antenna: ")
   sb.write_string(net.deck_title)
   sb.write_char('\n')

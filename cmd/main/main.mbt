@@ -1,7 +1,7 @@
 ///|
 fn main {
   println(
-    "=== moonbit-nec2 (zuixing0369/nec2@0.2.0) Pure MoonBit Electromagnetic Solver Demo ===",
+    "=== moonbit-nec2 (zuixing0369/nec2@0.3.0) Pure MoonBit Electromagnetic Solver Demo ===",
   )
 
   // 1. Half-wave resonant dipole sweep + Touchstone .s1p
@@ -209,5 +209,55 @@ fn main {
         net3.is_passive.to_string(),
       )
     }
+  }
+
+  // 9. 3-Element Log-Periodic Dipole Array with crossed TL phasing lines (Z0 = -200 ohm)
+  let lpda = @nec2.fixture_lpda_3el_tl()
+  match @nec2.solve_nec_at_freq(lpda, 299.792458) {
+    Err(e) => println("LPDA error: " + e.message())
+    Ok(lsol) =>
+      println(
+        "[9] 3-El Crossed-TL LPDA (299.79 MHz): Z_in = " +
+        lsol.primary_feed.r_in_ohm.to_string() +
+        " + j" +
+        lsol.primary_feed.x_in_ohm.to_string() +
+        " ohm | D = " +
+        lsol.pattern.max_directivity_dbi.to_string() +
+        " dBi | F/B = " +
+        lsol.pattern.front_to_back_db.to_string() +
+        " dB | Poynting err = " +
+        lsol.poynting_rel_error.to_string(),
+      )
+  }
+
+  // 10. 3D Near-field E/H/Poynting along LPDA forward axis (NE card)
+  match @nec2.compute_near_field(lpda, 299.792458) {
+    Err(e) => println("Near-field error: " + e.message())
+    Ok(nf) =>
+      println(
+        "[10] LPDA 3D Near-Field (NE card, " +
+        nf.samples.length().to_string() +
+        " pts): max |E| = " +
+        nf.max_e_v_per_m.to_string() +
+        " V/m | max |H| = " +
+        nf.max_h_a_per_m.to_string() +
+        " A/m | max |S| = " +
+        nf.max_power_density_w_per_m2.to_string() +
+        " W/m^2",
+      )
+  }
+
+  // 11. Plane-wave scattering & Monostatic RCS + Optical Theorem (EX 1)
+  match @nec2.solve_plane_wave_rcs(dip_deck, 299.792458) {
+    Err(e) => println("RCS error: " + e.message())
+    Ok(rcs) =>
+      println(
+        "[11] Half-Wave Dipole Plane-Wave RCS (EX 1, broadside): sigma = " +
+        rcs.monostatic_rcs_over_lambda2.to_string() +
+        " lambda^2 (" +
+        rcs.monostatic_rcs_dbsm.to_string() +
+        " dBsm) | Optical Theorem err = " +
+        rcs.optical_theorem_rel_err.to_string(),
+      )
   }
 }

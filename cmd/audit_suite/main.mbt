@@ -10,6 +10,7 @@ fn main {
     ("phased_array_2el", @nec2.fixture_phased_array_2el()),
     ("ground_plane_4radial", @nec2.fixture_ground_plane_4radial()),
     ("phased_array_3el", @nec2.fixture_phased_array_3el()),
+    ("lpda_3el_tl", @nec2.fixture_lpda_3el_tl()),
   ]
   for pair in fixtures {
     let name = pair.0
@@ -76,6 +77,22 @@ fn main {
             } else {
               Json::null()
             }
+            let near_field_json : Json = if deck.near_fields.length() > 0 {
+              match @nec2.compute_near_field(deck, rep.freq_mhz) {
+                Ok(nf) => ToJson::to_json(nf)
+                Err(e) => { "error": ToJson::to_json(e.message()) }
+              }
+            } else {
+              Json::null()
+            }
+            let rcs_json : Json = if name == "dipole_halfwave" {
+              match @nec2.solve_plane_wave_rcs(deck, rep.freq_mhz) {
+                Ok(r) => ToJson::to_json(r)
+                Err(e) => { "error": ToJson::to_json(e.message()) }
+              }
+            } else {
+              Json::null()
+            }
             let row : Json = {
               "fixture": ToJson::to_json(name),
               "certified": ToJson::to_json(cert.certified),
@@ -97,6 +114,8 @@ fn main {
               "canonical_sha256_hex": ToJson::to_json(cert.canonical_sha256_hex),
               "two_port": two_port_json,
               "multi_port": multi_port_json,
+              "near_field": near_field_json,
+              "rcs": rcs_json,
             }
             println(row.stringify())
           }

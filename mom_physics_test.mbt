@@ -391,3 +391,231 @@ test "GE -1 unconnected PEC ground differs physically from GE 1 image-connected 
   assert_true(sol_unconn.primary_feed.x_in_ohm < -100.0)
   assert_true(sol_conn.primary_feed.x_in_ohm.abs() < 10.0)
 }
+
+///|
+test "TL quarter-wave impedance inverter satisfies exact Y_in - Y_ant1 = Z_ant2 / Z0^2 and 180-deg phase flip" {
+  // Two identical dipoles separated by 1000 wavelengths (negligible free-space mutual coupling)
+  // connected by an explicit L = 0.25 m (lambda/4 at 299.792458 MHz) TL of Z0 = +/- 100 ohm.
+  let iso = @nec2.parse_nec(
+    "CM Isolated dipole\nCE\nGW 1 11 0 0 -0.239 0 0 0.239 0.001\nGE 0\nGN -1\n" +
+    "EX 0 1 6 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol_iso = @nec2.solve_nec_at_freq(iso, 299.792458).unwrap()
+  let z_dip = sol_iso.primary_feed.z_in
+  let y_dip = @nec2.c_div(@nec2.c_one(), z_dip)
+
+  let straight_tl = @nec2.parse_nec(
+    "CM Quarter-wave straight TL\nCE\n" +
+    "GW 1 11 0 0 -0.239 0 0 0.239 0.001\n" +
+    "GW 2 11 1000 0 -0.239 1000 0 0.239 0.001\n" +
+    "GE 0\nGN -1\nTL 1 6 2 6 100 0.25 0 0 0 0\nEX 0 1 6 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let crossed_tl = @nec2.parse_nec(
+    "CM Quarter-wave crossed TL\nCE\n" +
+    "GW 1 11 0 0 -0.239 0 0 0.239 0.001\n" +
+    "GW 2 11 1000 0 -0.239 1000 0 0.239 0.001\n" +
+    "GE 0\nGN -1\nTL 1 6 2 6 -100 0.25 0 0 0 0\nEX 0 1 6 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+
+  let sol_str = @nec2.solve_nec_at_freq(straight_tl, 299.792458).unwrap()
+  let sol_crs = @nec2.solve_nec_at_freq(crossed_tl, 299.792458).unwrap()
+
+  // Analytical quarter-wave inverter: Y_in = Y_dip1 + Z_dip2 / Z0^2
+  let y_expected = @nec2.c_add(y_dip, @nec2.c_scale(1.0 / 10000.0, z_dip))
+  let y_got = @nec2.c_div(@nec2.c_one(), sol_str.primary_feed.z_in)
+  assert_true(
+    @nec2.c_abs(@nec2.c_sub(y_got, y_expected)) / @nec2.c_abs(y_expected) <
+    5.0e-4,
+  )
+  // Crossed TL has identical Z_in (to ~1e-4 radiation coupling) and exact 180-deg reversed current on dipole 2
+  assert_true(
+    @nec2.c_abs(
+      @nec2.c_sub(sol_str.primary_feed.z_in, sol_crs.primary_feed.z_in),
+    ) /
+    @nec2.c_abs(sol_str.primary_feed.z_in) <
+    1.0e-3,
+  )
+  let i2_str = sol_str.currents[16].current
+  let i2_crs = sol_crs.currents[16].current
+  assert_true(
+    @nec2.c_abs(@nec2.c_add(i2_str, i2_crs)) / @nec2.c_abs(i2_str) < 1.0e-3,
+  )
+  assert_true(sol_str.network_loss_w.abs() < 1.0e-14)
+  // Closely spaced quarter-wave TL pair also satisfies strict Poynting conservation (< 1e-4)
+  let near_tl = @nec2.parse_nec(
+    "CM Quarter-wave near TL\nCE\n" +
+    "GW 1 11 0 0 -0.239 0 0 0.239 0.001\n" +
+    "GW 2 11 0.25 0 -0.239 0.25 0 0.239 0.001\n" +
+    "GE 0\nGN -1\nTL 1 6 2 6 100 0.25 0 0 0 0\nEX 0 1 6 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol_near = @nec2.solve_nec_at_freq(near_tl, 299.792458).unwrap()
+  assert_true(sol_near.network_loss_w.abs() < 1.0e-14)
+  assert_true(sol_near.poynting_rel_error < 1.0e-4)
+}
+
+///|
+test "3-element crossed-TL LPDA achieves directional end-fire beam and passes 8/8 audit" {
+  let lpda = @nec2.fixture_lpda_3el_tl()
+  let cert = @nec2.audit_nec(lpda).unwrap()
+  assert_true(cert.certified)
+  assert_true(cert.poynting_rel_error < 1.0e-4)
+  assert_true(cert.linear_residual_rel < 1.0e-12)
+
+  let sol = @nec2.solve_nec_at_freq(lpda, 299.792458).unwrap()
+  assert_true(sol.pattern.max_directivity_dbi > 5.5)
+  assert_true(sol.pattern.front_to_back_db > 14.0)
+  assert_true((sol.pattern.peak_theta_deg - 90.0).abs() < 1.0)
+  assert_true(
+    sol.pattern.peak_phi_deg.abs() < 1.0 ||
+    (sol.pattern.peak_phi_deg - 360.0).abs() < 1.0,
+  )
+  assert_true(sol.network_loss_w.abs() < 1.0e-14)
+}
+
+///|
+test "lossy NT admittance network and terminated TL conserve Poynting power P_in = P_rad + P_loss_net" {
+  // Shunt-terminated 50-ohm resistor (Y2 = 0.02 S) on port 2 of a quarter-wave TL + passive resistive NT pi-network
+  let lossy_nt = @nec2.parse_nec(
+    "CM Lossy NT passive network\nCE\n" +
+    "GW 1 11 0 0 -0.239 0 0 0.239 0.001\n" +
+    "GW 2 11 0.25 0 -0.239 0.25 0 0.239 0.001\n" +
+    "GE 0\nGN -1\n" +
+    "NT 1 6 2 6 0.02 0 -0.01 0 0.02 0\n" +
+    "EX 0 1 6 0 1 0\nFR 0 1 0 0 299.792458 0\nEN\n",
+  ).unwrap()
+  let sol = @nec2.solve_nec_at_freq(lossy_nt, 299.792458).unwrap()
+  assert_true(sol.network_loss_w > 0.001)
+  assert_true((sol.p_loss_w - sol.network_loss_w).abs() < 1.0e-15)
+  assert_true(sol.radiation_efficiency > 0.2 && sol.radiation_efficiency < 0.9)
+  assert_true(sol.poynting_rel_error < 1.0e-4)
+  let cert = @nec2.audit_nec(lossy_nt).unwrap()
+  assert_true(cert.certified)
+}
+
+///|
+test "3D near fields satisfy PEC boundary conditions, far-field eta0 impedance, and closed-sphere Poynting flux" {
+  // 1. PEC ground plane boundary condition at z = 0 on quarter-wave monopole: Ex = Ey = Hz = 0 identically!
+  let mono = @nec2.fixture_quarterwave_monopole()
+  let nf_pec = @nec2.compute_near_field(mono, 299.792458, points=[
+    @nec2.vec3(0.4, 0.3, 0.0),
+    @nec2.vec3(0.4, 0.3, 0.2),
+    @nec2.vec3(0.4, 0.3, -0.1),
+  ]).unwrap()
+  let at_gnd = nf_pec.samples[0]
+  assert_true(@nec2.c_abs(at_gnd.ex) < 1.0e-13)
+  assert_true(@nec2.c_abs(at_gnd.ey) < 1.0e-13)
+  assert_true(@nec2.c_abs(at_gnd.hz) < 1.0e-13)
+  assert_true(@nec2.c_abs(at_gnd.ez) > 0.1)
+  assert_true(at_gnd.h_mag_a_per_m > 1.0e-4)
+  // Below PEC plane z < 0 is identically zero
+  let below_gnd = nf_pec.samples[2]
+  assert_true(below_gnd.e_mag_v_per_m == 0.0 && below_gnd.h_mag_a_per_m == 0.0)
+
+  // 2. Far-field limit at r = 50 lambda for half-wave dipole: |E|/|H| -> ETA0 and 4*pi*r^2*S_r -> U_max
+  let dip = @nec2.fixture_halfwave_dipole()
+  let dip_sol = @nec2.solve_nec_at_freq(dip, 299.792458).unwrap()
+  let r_far = 50.0
+  let nf_far = @nec2.compute_near_field(dip, 299.792458, points=[
+    @nec2.vec3(r_far, 0.0, 0.0),
+  ]).unwrap()
+  let sf = nf_far.samples[0]
+  let wave_imp = sf.e_mag_v_per_m / sf.h_mag_a_per_m
+  assert_true((wave_imp - @nec2.ETA0_OHM).abs() / @nec2.ETA0_OHM < 1.0e-3)
+  let u_from_near = r_far * r_far * sf.poynting_vec.x
+  assert_true(
+    (u_from_near - dip_sol.pattern.u_max_w_sr).abs() /
+    dip_sol.pattern.u_max_w_sr <
+    1.0e-3,
+  )
+
+  // 3. Closed-sphere near-field Poynting flux integral at r = 0.6 lambda (Fresnel near zone) equals P_rad!
+  let r_near = 0.6
+  let n_th = 16
+  let n_ph = 24
+  let d_th = @nec2.PI / n_th.to_double()
+  let d_ph = 2.0 * @nec2.PI / n_ph.to_double()
+  let sphere_pts : Array[@nec2.Vec3] = []
+  let weights : Array[(Double, @nec2.Vec3)] = []
+  let mut it = 0
+  while it < n_th {
+    let th = (it.to_double() + 0.5) * d_th
+    let st = @math.sin(th)
+    let ct = @math.cos(th)
+    let mut ip = 0
+    while ip < n_ph {
+      let ph = ip.to_double() * d_ph
+      let sp = @math.sin(ph)
+      let cp = @math.cos(ph)
+      let rhat = @nec2.vec3(st * cp, st * sp, ct)
+      sphere_pts.push(
+        @nec2.vec3(r_near * rhat.x, r_near * rhat.y, r_near * rhat.z),
+      )
+      weights.push((r_near * r_near * st * d_th * d_ph, rhat))
+      ip = ip + 1
+    }
+    it = it + 1
+  }
+  let nf_sph = @nec2.compute_near_field(dip, 299.792458, points=sphere_pts).unwrap()
+  let mut p_flux = 0.0
+  let mut idx = 0
+  while idx < nf_sph.samples.length() {
+    let svec = nf_sph.samples[idx].poynting_vec
+    let (da, rhat) = weights[idx]
+    let sr = svec.x * rhat.x + svec.y * rhat.y + svec.z * rhat.z
+    p_flux = p_flux + sr * da
+    idx = idx + 1
+  }
+  assert_true((p_flux - dip_sol.p_rad_w).abs() / dip_sol.p_rad_w < 5.0e-3)
+}
+
+///|
+test "EX 1 plane-wave scattering satisfies resonant dipole RCS (~0.85 lambda^2), cross-pol null, and Optical Theorem" {
+  // 1. Resonant half-wave dipole broadside co-polarized backscatter (~0.86 lambda^2 textbook Balanis)
+  let dip = @nec2.fixture_halfwave_dipole()
+  let rcs_res = @nec2.solve_plane_wave_rcs(
+    dip,
+    298.34,
+    theta_inc_deg=90.0,
+    phi_inc_deg=0.0,
+    eta_deg=0.0,
+  ).unwrap()
+  assert_true(
+    rcs_res.monostatic_rcs_over_lambda2 > 0.82 &&
+    rcs_res.monostatic_rcs_over_lambda2 < 0.89,
+  )
+  assert_true(rcs_res.optical_theorem_rel_err < 1.0e-4)
+  assert_true(rcs_res.linear_residual_rel < 1.0e-12)
+
+  // 2. Cross-polarized incidence (eta = 90 deg, horizontal E perpendicular to vertical z-dipole) -> zero scattering
+  let rcs_xpol = @nec2.solve_plane_wave_rcs(
+    dip,
+    299.792458,
+    theta_inc_deg=90.0,
+    phi_inc_deg=0.0,
+    eta_deg=90.0,
+  ).unwrap()
+  assert_true(rcs_xpol.max_induced_current_a < 1.0e-12)
+  assert_true(rcs_xpol.monostatic_rcs_m2 < 1.0e-20)
+
+  // 3. Lossy copper + 25 ohm loaded dipole still obeys generalized Optical Theorem (sigma_ext = sigma_scat + sigma_abs)
+  let rcs_lossy = @nec2.solve_plane_wave_rcs(
+    @nec2.fixture_loaded_copper_dipole(),
+    299.792458,
+  ).unwrap()
+  assert_true(
+    rcs_lossy.extinction_cross_section_m2 >
+    rcs_lossy.total_scattering_cross_section_m2 * 1.2,
+  )
+  assert_true(rcs_lossy.optical_theorem_rel_err < 1.0e-4)
+
+  // 4. PEC ground monopole satisfies specular Optical Theorem
+  let rcs_pec = @nec2.solve_plane_wave_rcs(
+    @nec2.fixture_quarterwave_monopole(),
+    299.792458,
+    theta_inc_deg=60.0,
+    phi_inc_deg=0.0,
+    eta_deg=0.0,
+  ).unwrap()
+  assert_true(rcs_pec.monostatic_rcs_m2 > 0.1)
+  assert_true(rcs_pec.optical_theorem_rel_err < 1.0e-4)
+}

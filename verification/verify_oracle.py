@@ -2,18 +2,22 @@
 """Independent Python 3 + NumPy/SciPy electromagnetic & analytical Carter/Balanis oracle for moonbit-nec2.
 
 Re-implements the 3D thin-wire Galerkin MPIE impedance matrix (with decoupled high-order static
-quadrature and genuine unsymmetrized Z_mn vs Z_nm assembly), exact Kelvin/Bessel skin-effect
+quadrature and genuine unsymmetrized Z_mn vs Z_nm assembly), coupled two-port `NT`/`TL` admittance
+networks, exact 3D near electric & magnetic fields (`NE`/`NH`), linearly polarized incident plane-wave
+scattering & Radar Cross Section (`EX 1`) with Optical Theorem, exact Kelvin/Bessel skin-effect
 surface impedance (`scipy.special.ive`), complex linear solver (`scipy.linalg.solve`), PEC ground
 image theory, full NEC-2 geometry expansion (`GW`+`GC`, `GA`, `GH`, `GM`, `GR`, `GX`, `GS`), all
 7 NEC-2 `LD` load types (`-1..5`), general N-port `[Y]`/`[Z]`/`[S]` extraction (`scipy.linalg.inv`),
 and Gauss-Legendre spherical far-field radiation integral (`numpy.polynomial.legendre.leggauss`)
 completely independently of MoonBit, then verifies:
-  1. < 1e-11 parity against MoonBit JS, Wasm-GC, and Native across all 9 `.nec` fixtures;
+  1. < 1e-11 parity against MoonBit JS, Wasm-GC, and Native across all 10 `.nec` fixtures (incl. TL LPDA);
   2. Exact 2-port & 3-port `[Z]`/`[S]` matrix parity (`< 1e-11`) and Lorentz reciprocity;
-  3. < 1e-12 physical unit scaling invariance (`GS` meters vs cm vs inches);
-  4. Independent analytical Carter/Balanis closed-form EM physics (`scipy.special.sici`);
-  5. Exact 3-backend cross-parity (JS vs Wasm-GC vs Native);
-  6. Verbatim OSI Apache-2.0 LICENSE byte-level SHA-256 integrity.
+  3. Exact 3D near-field `(E, H, S)` parity (`< 1e-11`) on `lpda_3el_tl.nec`;
+  4. Exact `EX 1` plane-wave monostatic RCS & Optical Theorem parity (`< 1e-11`) on `dipole_halfwave.nec`;
+  5. < 1e-12 physical unit scaling invariance (`GS` meters vs cm vs inches);
+  6. Independent analytical Carter/Balanis closed-form EM physics (`scipy.special.sici`);
+  7. Exact 3-backend cross-parity (JS vs Wasm-GC vs Native);
+  8. Verbatim OSI Apache-2.0 LICENSE byte-level SHA-256 integrity.
 """
 
 from __future__ import annotations
@@ -64,6 +68,9 @@ def parse_nec_oracle(path: Path) -> dict:
     segs = []
     excitations = []
     loads = []
+    networks = []
+    tls = []
+    near_fields = []
     pec_ground = False
     connect_gnd = False
     freq_mhz = 299.792458
@@ -165,7 +172,24 @@ def parse_nec_oracle(path: Path) -> dict:
             if parts and int(parts[0]) == 1:
                 pec_ground = True
         elif mnem == "EX":
-            excitations.append((int(parts[1]), int(parts[2]), complex(float(parts[4]), float(parts[5]) if len(parts) > 5 else 0.0)))
+            if int(parts[0]) == 0:
+                excitations.append((int(parts[1]), int(parts[2]), complex(float(parts[4]), float(parts[5]) if len(parts) > 5 else 0.0)))
+        elif mnem == "NT":
+            seg1 = int(parts[1])
+            if seg1 == -1:
+                networks.clear()
+                tls.clear()
+            else:
+                vals = [float(parts[i]) if i < len(parts) else 0.0 for i in range(4, 10)]
+                networks.append((int(parts[0]), seg1, int(parts[2]), int(parts[3]), vals))
+        elif mnem == "TL":
+            vals = [float(parts[i]) if i < len(parts) else 0.0 for i in range(4, 10)]
+            tls.append((int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3]), vals))
+        elif mnem in ("NE", "NH"):
+            ctype = int(parts[0])
+            nx, ny, nz = int(parts[1]), int(parts[2]), int(parts[3])
+            vals = [float(parts[i]) if i < len(parts) else 0.0 for i in range(4, 10)]
+            near_fields.append((ctype, nx, ny, nz, vals))
         elif mnem == "LD":
             ltype = int(parts[0])
             if ltype == -1:
@@ -183,6 +207,9 @@ def parse_nec_oracle(path: Path) -> dict:
         "segs": segs,
         "excitations": excitations,
         "loads": loads,
+        "networks": networks,
+        "tls": tls,
+        "near_fields": near_fields,
         "pec_ground": pec_ground,
         "connect_gnd": connect_gnd,
         "freq_mhz": freq_mhz,
@@ -391,20 +418,91 @@ def solve_oracle(deck: dict) -> dict:
     for idx in range(N):
         Z[idx, idx] += z_load[idx]
 
-    # Excitation
+    # Excitation & optional NT/TL port admittance coupling
+    def resolve_seg(tag, s_in_tag):
+        t_list = [i for i, seg in enumerate(segs) if tag == 0 or seg[0] == tag]
+        return t_list[s_in_tag - 1]
+
     V = np.zeros(N, dtype=np.complex128)
     feeds = []
     for etag, eseg, v in deck["excitations"]:
-        t_list = [i for i, seg in enumerate(segs) if etag == 0 or seg[0] == etag]
-        fidx = t_list[eseg - 1]
+        fidx = resolve_seg(etag, eseg)
         feeds.append((fidx, v))
         V[fidx] += v
 
-    I = linalg.solve(Z, V)
+    port_segs = []
+    def port_id(g):
+        if g not in port_segs:
+            port_segs.append(g)
+        return port_segs.index(g)
+
+    nt_items = [(port_id(resolve_seg(t1, s1)), port_id(resolve_seg(t2, s2)), vals) for t1, s1, t2, s2, vals in deck["networks"]]
+    tl_items = [(port_id(resolve_seg(t1, s1)), port_id(resolve_seg(t2, s2)), resolve_seg(t1, s1), resolve_seg(t2, s2), vals) for t1, s1, t2, s2, vals in deck["tls"]]
+    P = len(port_segs)
+    Y_net = np.zeros((P, P), dtype=np.complex128)
+    for i1, i2, vals in nt_items:
+        y11, y12, y22 = complex(vals[0], vals[1]), complex(vals[2], vals[3]), complex(vals[4], vals[5])
+        Y_net[i1, i1] += y11
+        Y_net[i1, i2] += y12
+        Y_net[i2, i1] += y12
+        Y_net[i2, i2] += y22
+    for i1, i2, g1, g2, vals in tl_items:
+        z0_tl, length = vals[0], vals[1]
+        if length <= 0.0:
+            length = float(np.linalg.norm(m_pts[g1] - m_pts[g2]))
+        th = k * length
+        y0 = 1.0 / abs(z0_tl)
+        yd = -1j * y0 * math.cos(th) / math.sin(th)
+        ym = (1j * y0 / math.sin(th)) if z0_tl > 0.0 else (-1j * y0 / math.sin(th))
+        Y_net[i1, i1] += yd + complex(vals[2], vals[3])
+        Y_net[i1, i2] += ym
+        Y_net[i2, i1] += ym
+        Y_net[i2, i2] += yd + complex(vals[4], vals[5])
+
+    def solve_coupled(rhs_vec, clamped_set):
+        if P == 0:
+            cur = linalg.solve(Z, rhs_vec)
+            return cur, cur, 0.0
+        unclamped = [pi for pi, g in enumerate(port_segs) if g not in clamped_set]
+        R = len(unclamped)
+        dim = N + R
+        A = np.zeros((dim, dim), dtype=np.complex128)
+        b = np.zeros(dim, dtype=np.complex128)
+        A[:N, :N] = Z
+        b[:N] = rhs_vec
+        for r, upi in enumerate(unclamped):
+            gu = port_segs[upi]
+            A[gu, N + r] = -1.0
+            A[N + r, gu] = 100.0
+            for s, upj in enumerate(unclamped):
+                A[N + r, N + s] = 100.0 * Y_net[upi, upj]
+            b[N + r] = -100.0 * sum(Y_net[upi, pj] * rhs_vec[port_segs[pj]] for pj in range(P) if port_segs[pj] in clamped_set)
+        sol = linalg.solve(A, b)
+        i_rad = sol[:N].copy()
+        i_gen = sol[:N].copy()
+        v_port = np.zeros(P, dtype=np.complex128)
+        r_ptr = 0
+        for pi, g in enumerate(port_segs):
+            if g in clamped_set:
+                v_port[pi] = rhs_vec[g]
+            else:
+                v_port[pi] = sol[N + r_ptr]
+                r_ptr += 1
+        i_net = Y_net @ v_port
+        for pi, g in enumerate(port_segs):
+            if g in clamped_set:
+                i_gen[g] += i_net[pi]
+        p_net = 0.5 * float(np.real(np.vdot(i_net, v_port)))
+        if p_net < 0.0 and abs(p_net) < 1e-12:
+            p_net = 0.0
+        return i_rad, i_gen, p_net
+
+    clamped = {f[0] for f in feeds}
+    I, I_gen, Ploss_net = solve_coupled(V, clamped)
     primary_idx, primary_v = feeds[0]
-    Zin = primary_v / I[primary_idx]
-    Pin = sum(0.5 * float(np.real(v * np.conj(I[fidx]))) for fidx, v in feeds)
-    Ploss = 0.5 * float(np.sum((np.abs(I) ** 2) * np.real(z_load)))
+    Zin = primary_v / I_gen[primary_idx]
+    Pin = sum(0.5 * float(np.real(v * np.conj(I_gen[fidx]))) for fidx, v in feeds)
+    Ploss = 0.5 * float(np.sum((np.abs(I) ** 2) * np.real(z_load))) + Ploss_net
 
     # General M-port [Y], [Z], [S] extraction via SciPy linalg.inv
     two_port = None
@@ -431,7 +529,7 @@ def solve_oracle(deck: dict) -> dict:
         else:
             multi_port = {"num_ports": M, "Z": Zp, "S": Sp}
 
-    def eval_U(theta, phi):
+    def eval_far_E(cur_vec, theta, phi):
         st, ct = math.sin(theta), math.cos(theta)
         sp, cp = math.sin(phi), math.cos(phi)
         rhat = np.array([st * cp, st * sp, ct])
@@ -439,7 +537,7 @@ def solve_oracle(deck: dict) -> dict:
         ph_hat = np.array([-sp, cp, 0.0])
         Nvec = np.zeros(3, dtype=np.complex128)
         for idx in range(N):
-            cur = I[idx]
+            cur = cur_vec[idx]
             for p0, p1, f0, f1, _, _ in bases[idx]:
                 d = p1 - p0
                 L = float(np.linalg.norm(d))
@@ -460,7 +558,11 @@ def solve_oracle(deck: dict) -> dict:
                     Nvec += cur * mom * tq
         Eth = -1j * k * ETA0 / (4.0 * math.pi) * np.dot(th_hat, Nvec)
         Eph = -1j * k * ETA0 / (4.0 * math.pi) * np.dot(ph_hat, Nvec)
-        return float((abs(Eth) ** 2 + abs(Eph) ** 2) / (2.0 * ETA0))
+        U = float((abs(Eth) ** 2 + abs(Eph) ** 2) / (2.0 * ETA0))
+        return Eth, Eph, U
+
+    def eval_U(theta, phi):
+        return eval_far_E(I, theta, phi)[2]
 
     dphi = 2.0 * math.pi / 36.0
     Prad = 0.0
@@ -492,6 +594,91 @@ def solve_oracle(deck: dict) -> dict:
     fb_db = 60.0 if u_back <= Umax * 1e-6 else 10.0 * math.log10(Umax / u_back)
     eff = Prad / Pin
     poynting_err = abs(Pin - (Prad + Ploss)) / Pin
+    # Independent 3D near-field evaluation for NE/NH cards
+    near_field_samples = None
+    if deck["near_fields"]:
+        nf_pts = []
+        for ctype, nx, ny, nz, vals in deck["near_fields"]:
+            x0, y0, z0, dx, dy, dz = vals
+            if ctype == 0:
+                for iz in range(nz):
+                    for iy in range(ny):
+                        for ix in range(nx):
+                            nf_pts.append(np.array([x0 + ix * dx, y0 + iy * dy, z0 + iz * dz]))
+            else:
+                for it in range(nz):
+                    th_r = math.radians(z0 + it * dz)
+                    for ip in range(ny):
+                        ph_r = math.radians(y0 + ip * dy)
+                        for ir in range(nx):
+                            r = x0 + ir * dx
+                            nf_pts.append(np.array([r * math.sin(th_r) * math.cos(ph_r), r * math.sin(th_r) * math.sin(ph_r), r * math.cos(th_r)]))
+        near_field_samples = []
+        for obs in nf_pts:
+            A_acc = np.zeros(3, dtype=np.complex128)
+            Q_acc = np.zeros(3, dtype=np.complex128)
+            H_acc = np.zeros(3, dtype=np.complex128)
+            for idx in range(N):
+                cur = I[idx]
+                for p0, p1, f0, f1, fp, a in bases[idx]:
+                    d = p1 - p0
+                    L = float(np.linalg.norm(d))
+                    t = d / L
+                    for img in ([False, True] if pec else [False]):
+                        q0 = np.array([p0[0], p0[1], -p0[2]]) if img else p0
+                        dq = np.array([d[0], d[1], -d[2]]) if img else d
+                        jdir = np.array([-t[0], -t[1], t[2]]) if img else t
+                        fp_eff = -fp if img else fp
+                        cen = q0 + 0.5 * dq
+                        gx, gw = (GL16_X, GL16_W) if float(np.linalg.norm(obs - cen)) < 2.5 * L else (GL8_X, GL8_W)
+                        pts = q0[None, :] + gx[:, None] * dq[None, :]
+                        Rvec = obs[None, :] - pts
+                        d2 = np.sum(Rvec * Rvec, axis=1)
+                        R = np.where(d2 < a * a, np.sqrt(d2 + a * a), np.sqrt(d2))
+                        G = np.exp(-1j * k * R) / R
+                        K = (1.0 + 1j * k * R) * np.exp(-1j * k * R) / (R ** 3)
+                        wu = gw * L
+                        fv = f0 + gx * (f1 - f0)
+                        A_acc += cur * np.sum(wu * fv * G) * jdir
+                        Q_acc += cur * fp_eff * np.sum((wu * K)[:, None] * Rvec, axis=0)
+                        cr = np.cross(jdir[None, :], Rvec)
+                        H_acc += cur * np.sum((wu * fv * K)[:, None] * cr, axis=0)
+            E = (-1j * k * ETA0 / (4.0 * math.pi)) * A_acc + (1j * ETA0 / (4.0 * math.pi * k)) * Q_acc
+            H = H_acc / (4.0 * math.pi)
+            S = 0.5 * np.real(np.cross(E, np.conj(H)))
+            near_field_samples.append({
+                "e_mag": float(np.linalg.norm(E)),
+                "h_mag": float(np.linalg.norm(H)),
+                "s_mag": float(np.linalg.norm(S)),
+            })
+
+    # Independent broadside plane-wave scattering & Optical Theorem (theta=90, phi=0, eta=0)
+    r_inc = np.array([1.0, 0.0, 0.0])
+    e_inc = np.array([0.0, 0.0, -1.0])
+    V_inc = np.zeros(N, dtype=np.complex128)
+    for m_i in range(N):
+        acc = 0j
+        for p0, p1, f0, f1, _, _ in bases[m_i]:
+            d = p1 - p0
+            L = float(np.linalg.norm(d))
+            t = d / L
+            proj = float(np.dot(t, e_inc))
+            phi0 = k * float(np.dot(r_inc, p0))
+            alpha = k * float(np.dot(r_inc, d))
+            if abs(alpha) < 1e-4:
+                m0 = complex(1 - alpha**2 / 6 + alpha**4 / 120, alpha * (0.5 - alpha**2 / 24 + alpha**4 / 720))
+                m1 = complex(0.5 - alpha**2 / 8 + alpha**4 / 144, alpha * (1 / 3 - alpha**2 / 30 + alpha**4 / 840))
+            else:
+                m0 = (np.exp(1j * alpha) - 1.0) / (1j * alpha)
+                m1 = (np.exp(1j * alpha) - m0) / (1j * alpha)
+            acc += proj * L * np.exp(1j * phi0) * (f0 * m0 + (f1 - f0) * m1)
+        V_inc[m_i] = acc
+    I_scat, _, _ = solve_coupled(V_inc, set())
+    _, _, u_mono = eval_far_E(I_scat, math.pi / 2.0, 0.0)
+    ef_th, _, _ = eval_far_E(I_scat, math.pi / 2.0, math.pi)
+    sigma_mono = 8.0 * math.pi * ETA0 * u_mono
+    sigma_ext = -(4.0 * math.pi / k) * float(np.imag(ef_th))
+
     return {
         "r_in_ohm": float(Zin.real),
         "x_in_ohm": float(Zin.imag),
@@ -502,6 +689,9 @@ def solve_oracle(deck: dict) -> dict:
         "poynting_rel_error": poynting_err,
         "two_port": two_port,
         "multi_port": multi_port,
+        "near_field": near_field_samples,
+        "rcs_mono_m2": sigma_mono,
+        "rcs_ext_m2": sigma_ext,
     }
 
 
@@ -555,7 +745,7 @@ def run_moonbit_suite(target: str) -> dict[str, dict]:
         if ln.strip().startswith("{"):
             row = json.loads(ln)
             out[row["fixture"]] = row
-    assert len(out) == 9, f"Expected 9 fixtures from {target}, got {len(out)}"
+    assert len(out) == 10, f"Expected 10 fixtures from {target}, got {len(out)}"
     return out
 
 
@@ -581,13 +771,15 @@ def main() -> int:
                 assert drift < 1e-11, f"3-backend mismatch on {fx}.{k}: js={base[k]} vs {t}={cur[k]}"
     print(f"PASS 3-backend parity (JS vs Wasm-GC vs Native): max drift = {max_backend_drift:.2e}")
 
-    # 4. Run independent Python + NumPy/SciPy oracle across all 9 .nec fixtures
+    # 4. Run independent Python + NumPy/SciPy oracle across all 10 .nec fixtures
     max_z_rel = 0.0
     max_d_abs = 0.0
     max_fb_abs = 0.0
     max_eff_abs = 0.0
     max_np_z_rel = 0.0
     max_np_s_abs = 0.0
+    max_nf_rel = 0.0
+    max_rcs_rel = 0.0
     fixture_files = [
         ("dipole_halfwave", EX / "dipole_halfwave.nec"),
         ("monopole_pec", EX / "monopole_pec.nec"),
@@ -598,6 +790,7 @@ def main() -> int:
         ("phased_array_2el", EX / "phased_array_2el.nec"),
         ("ground_plane_4radial", EX / "ground_plane_4radial.nec"),
         ("phased_array_3el", EX / "phased_array_3el.nec"),
+        ("lpda_3el_tl", EX / "lpda_3el_tl.nec"),
     ]
     for name, fpath in fixture_files:
         ref = solve_oracle(parse_nec_oracle(fpath))
@@ -668,6 +861,30 @@ def main() -> int:
                 f"| Z13={ref['multi_port']['Z'][0,2].real:6.2f}{ref['multi_port']['Z'][0,2].imag:+6.2f}j "
                 f"| recip={got_mp['max_z_reciprocity_err']:.2e}"
             )
+        if ref["near_field"] is not None:
+            got_nf = got["near_field"]
+            assert got_nf is not None and len(got_nf["samples"]) == len(ref["near_field"])
+            for s_got, s_ref in zip(got_nf["samples"], ref["near_field"]):
+                re_e = abs(s_got["e_mag_v_per_m"] - s_ref["e_mag"]) / s_ref["e_mag"]
+                re_h = abs(s_got["h_mag_a_per_m"] - s_ref["h_mag"]) / s_ref["h_mag"]
+                re_s = abs(s_got["poynting_mag_w_per_m2"] - s_ref["s_mag"]) / s_ref["s_mag"]
+                max_nf_rel = max(max_nf_rel, re_e, re_h, re_s)
+                assert max(re_e, re_h, re_s) < 1e-11, f"Near-field mismatch on {name}: {re_e}, {re_h}, {re_s}"
+            print(
+                f"  PASS 3D NF  [{name:21s}] | pts={len(ref['near_field'])} | max|E|={got_nf['max_e_v_per_m']:.4f} V/m "
+                f"| max|H|={got_nf['max_h_a_per_m']:.5f} A/m | nf_rel={max_nf_rel:.2e}"
+            )
+        if got.get("rcs") is not None:
+            got_rcs = got["rcs"]
+            re_m = abs(got_rcs["monostatic_rcs_m2"] - ref["rcs_mono_m2"]) / ref["rcs_mono_m2"]
+            re_e = abs(got_rcs["extinction_cross_section_m2"] - ref["rcs_ext_m2"]) / ref["rcs_ext_m2"]
+            max_rcs_rel = max(max_rcs_rel, re_m, re_e)
+            assert max(re_m, re_e) < 1e-11, f"RCS mismatch on {name}: {re_m}, {re_e}"
+            assert got_rcs["optical_theorem_rel_err"] < 1e-4
+            print(
+                f"  PASS EX1 RCS[{name:21s}] | sigma={got_rcs['monostatic_rcs_over_lambda2']:.4f} lam^2 "
+                f"| optical_err={got_rcs['optical_theorem_rel_err']:.2e} | rcs_rel={max_rcs_rel:.2e}"
+            )
 
     # 5. Verify GS physical unit invariance (< 1e-12) between meters, cm, and inches
     dip_m = mb_results["native"]["dipole_halfwave"]
@@ -686,14 +903,16 @@ def main() -> int:
     mono = mb_results["native"]["monopole_pec"]
     yagi = mb_results["native"]["yagi_3el"]
     gp = mb_results["native"]["ground_plane_4radial"]
+    lpda = mb_results["native"]["lpda_3el_tl"]
     assert 70.0 < dip_m["r_in_ohm"] < 76.0
     assert 35.0 < mono["r_in_ohm"] < 38.0
     assert yagi["directivity_dbi"] > 8.4 and yagi["fb_db"] > 20.0
     assert 40.0 < gp["r_in_ohm"] < 65.0 and gp["vswr"] < 1.5
+    assert lpda["directivity_dbi"] > 5.5 and lpda["fb_db"] > 14.0
     print(
-        f"PASS Independent Python+NumPy/SciPy + Carter EM oracle verified all 9 fixtures + 2/3-port [Z]/[S] "
+        f"PASS Independent Python+NumPy/SciPy + Carter EM oracle verified all 10 fixtures + 2/3-port [Z]/[S] + 3D NF + EX1 RCS "
         f"(max_z_rel={max_z_rel:.2e}, max_gain_err={max_d_abs:.2e} dB, max_fb_err={max_fb_abs:.2e} dB, "
-        f"max_eff_err={max_eff_abs:.2e}, mp_z_rel={max_np_z_rel:.2e}, mp_s_err={max_np_s_abs:.2e})"
+        f"max_eff_err={max_eff_abs:.2e}, mp_z_rel={max_np_z_rel:.2e}, nf_rel={max_nf_rel:.2e}, rcs_rel={max_rcs_rel:.2e})"
     )
     return 0
 

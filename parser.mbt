@@ -611,10 +611,16 @@ fn parse_gs(
 }
 
 ///|
+priv enum ParsedExCard {
+  Voltage(ExcitationCard)
+  PlaneWave(PlaneWaveCard)
+}
+
+///|
 fn parse_ex(
   line : Int32,
   fields : Array[String],
-) -> Result[ExcitationCard, NecError] {
+) -> Result[ParsedExCard, NecError] {
   if fields.length() < 5 {
     return Err(InvalidFieldCount(line, "EX", 5, fields.length()))
   }
@@ -622,54 +628,338 @@ fn parse_ex(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  if ex_type != 0 {
+  if ex_type == 0 {
+    let tag = match parse_int_field(line, "EX.tag", fields[1]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let segment = match parse_int_field(line, "EX.segment", fields[2]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let opt = match parse_int_field(line, "EX.opt", fields[3]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if opt != 0 {
+      return Err(
+        InvalidExcitation(
+          line,
+          "unsupported EX option flag " + opt.to_string() + " (expected 0)",
+        ),
+      )
+    }
+    let voltage_re = match parse_double_field(line, "EX.v_re", fields[4]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let voltage_im = match parse_opt_double(line, "EX.v_im", fields, 5, 0.0) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if tag < 0 || segment <= 0 {
+      return Err(
+        InvalidExcitation(line, "EX requires tag >= 0 and 1-based segment >= 1"),
+      )
+    }
+    if voltage_re == 0.0 && voltage_im == 0.0 {
+      return Err(
+        InvalidExcitation(line, "EX voltage source magnitude must be non-zero"),
+      )
+    }
+    return Ok(Voltage({ tag, segment, voltage_re, voltage_im, }))
+  }
+  if ex_type == 1 {
+    let n_th = match parse_int_field(line, "EX.n_theta", fields[1]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let n_ph = match parse_int_field(line, "EX.n_phi", fields[2]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let i4 = match parse_int_field(line, "EX.i4", fields[3]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if n_th != 1 || n_ph != 1 {
+      return Err(
+        InvalidExcitation(
+          line, "EX 1 plane-wave excitation currently supports single incident angle (n_theta=1, n_phi=1)",
+        ),
+      )
+    }
+    if i4 != 0 {
+      return Err(
+        InvalidExcitation(
+          line,
+          "unsupported EX 1 option flag I4=" + i4.to_string() + " (expected 0)",
+        ),
+      )
+    }
+    let theta_deg = match parse_double_field(line, "EX.theta", fields[4]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let phi_deg = match parse_opt_double(line, "EX.phi", fields, 5, 0.0) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let eta_deg = match parse_opt_double(line, "EX.eta", fields, 6, 0.0) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    return Ok(PlaneWave({ theta_deg, phi_deg, eta_deg, }))
+  }
+  Err(
+    InvalidExcitation(
+      line,
+      "only EX type 0 (applied E-field voltage source) and EX type 1 (linearly polarized plane wave) are supported; got " +
+      ex_type.to_string(),
+    ),
+  )
+}
+
+///|
+priv enum ParsedNtCard {
+  ClearNetworks
+  Network(NetworkCard)
+}
+
+///|
+fn parse_nt(
+  line : Int32,
+  fields : Array[String],
+) -> Result[ParsedNtCard, NecError] {
+  if fields.length() < 2 {
+    return Err(InvalidFieldCount(line, "NT", 2, fields.length()))
+  }
+  let tag1 = match parse_int_field(line, "NT.tag1", fields[0]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let seg1 = match parse_int_field(line, "NT.seg1", fields[1]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if seg1 < 0 {
+    if seg1 == -1 {
+      return Ok(ClearNetworks)
+    }
     return Err(
-      InvalidExcitation(
-        line,
-        "only EX type 0 (applied E-field voltage source) is supported; got " +
-        ex_type.to_string(),
+      InvalidNetwork(
+        line, "NT seg1 must be >= 1 (or -1 to clear previously entered NT/TL networks)",
       ),
     )
   }
-  let tag = match parse_int_field(line, "EX.tag", fields[1]) {
+  if fields.length() < 5 {
+    return Err(InvalidFieldCount(line, "NT", 5, fields.length()))
+  }
+  let tag2 = match parse_int_field(line, "NT.tag2", fields[2]) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let segment = match parse_int_field(line, "EX.segment", fields[2]) {
+  let seg2 = match parse_int_field(line, "NT.seg2", fields[3]) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let opt = match parse_int_field(line, "EX.opt", fields[3]) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  if opt != 0 {
+  if tag1 < 0 || seg1 <= 0 || tag2 < 0 || seg2 <= 0 {
     return Err(
-      InvalidExcitation(
-        line,
-        "unsupported EX option flag " + opt.to_string() + " (expected 0)",
+      InvalidNetwork(
+        line, "NT requires tag1 >= 0, seg1 >= 1, tag2 >= 0, seg2 >= 1",
       ),
     )
   }
-  let voltage_re = match parse_double_field(line, "EX.v_re", fields[4]) {
+  let y11_re = match parse_double_field(line, "NT.y11_re", fields[4]) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let voltage_im = match parse_opt_double(line, "EX.v_im", fields, 5, 0.0) {
+  let y11_im = match parse_opt_double(line, "NT.y11_im", fields, 5, 0.0) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  if tag < 0 || segment <= 0 {
+  let y12_re = match parse_opt_double(line, "NT.y12_re", fields, 6, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let y12_im = match parse_opt_double(line, "NT.y12_im", fields, 7, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let y22_re = match parse_opt_double(line, "NT.y22_re", fields, 8, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let y22_im = match parse_opt_double(line, "NT.y22_im", fields, 9, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  Ok(
+    Network({
+      tag1,
+      seg1,
+      tag2,
+      seg2,
+      y11_re,
+      y11_im,
+      y12_re,
+      y12_im,
+      y22_re,
+      y22_im,
+    }),
+  )
+}
+
+///|
+fn parse_tl(
+  line : Int32,
+  fields : Array[String],
+) -> Result[TransmissionLineCard, NecError] {
+  if fields.length() < 5 {
+    return Err(InvalidFieldCount(line, "TL", 5, fields.length()))
+  }
+  let tag1 = match parse_int_field(line, "TL.tag1", fields[0]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let seg1 = match parse_int_field(line, "TL.seg1", fields[1]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let tag2 = match parse_int_field(line, "TL.tag2", fields[2]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let seg2 = match parse_int_field(line, "TL.seg2", fields[3]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if tag1 < 0 || seg1 <= 0 || tag2 < 0 || seg2 <= 0 {
     return Err(
-      InvalidExcitation(line, "EX requires tag >= 0 and 1-based segment >= 1"),
+      InvalidNetwork(
+        line, "TL requires tag1 >= 0, seg1 >= 1, tag2 >= 0, seg2 >= 1",
+      ),
     )
   }
-  if voltage_re == 0.0 && voltage_im == 0.0 {
+  let z0_ohm = match parse_double_field(line, "TL.z0", fields[4]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if z0_ohm == 0.0 {
     return Err(
-      InvalidExcitation(line, "EX voltage source magnitude must be non-zero"),
+      InvalidNetwork(
+        line, "TL characteristic impedance Z0 must be non-zero (negative Z0 indicates crossed 180-deg line)",
+      ),
     )
   }
-  Ok({ tag, segment, voltage_re, voltage_im, })
+  let length_m = match parse_opt_double(line, "TL.length", fields, 5, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if length_m < 0.0 {
+    return Err(
+      InvalidNetwork(
+        line, "TL length_m must be >= 0 (0 uses straight-line distance between ports)",
+      ),
+    )
+  }
+  let y1_re = match parse_opt_double(line, "TL.y1_re", fields, 6, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let y1_im = match parse_opt_double(line, "TL.y1_im", fields, 7, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let y2_re = match parse_opt_double(line, "TL.y2_re", fields, 8, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let y2_im = match parse_opt_double(line, "TL.y2_im", fields, 9, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if y1_re < 0.0 || y2_re < 0.0 {
+    return Err(
+      InvalidNetwork(
+        line, "TL passive shunt termination conductances y1_re and y2_re must be >= 0",
+      ),
+    )
+  }
+  Ok({ tag1, seg1, tag2, seg2, z0_ohm, length_m, y1_re, y1_im, y2_re, y2_im, })
+}
+
+///|
+fn parse_near_field(
+  line : Int32,
+  mnem : String,
+  is_magnetic : Bool,
+  fields : Array[String],
+) -> Result[NearFieldCard, NecError] {
+  if fields.length() < 7 {
+    return Err(InvalidFieldCount(line, mnem, 7, fields.length()))
+  }
+  let coord_type = match parse_int_field(line, mnem + ".coord", fields[0]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if coord_type != 0 && coord_type != 1 {
+    return Err(
+      InvalidNearField(
+        line,
+        mnem +
+        " coordinate type must be 0 (rectangular) or 1 (spherical); got " +
+        coord_type.to_string(),
+      ),
+    )
+  }
+  let nx = match parse_int_field(line, mnem + ".nx", fields[1]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let ny = match parse_int_field(line, mnem + ".ny", fields[2]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let nz = match parse_int_field(line, mnem + ".nz", fields[3]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if nx <= 0 || ny <= 0 || nz <= 0 {
+    return Err(
+      InvalidNearField(line, mnem + " grid counts nx, ny, nz must be >= 1"),
+    )
+  }
+  let x0 = match parse_double_field(line, mnem + ".x0", fields[4]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let y0 = match parse_double_field(line, mnem + ".y0", fields[5]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let z0 = match parse_double_field(line, mnem + ".z0", fields[6]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let dx = match parse_opt_double(line, mnem + ".dx", fields, 7, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let dy = match parse_opt_double(line, mnem + ".dy", fields, 8, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let dz = match parse_opt_double(line, mnem + ".dz", fields, 9, 0.0) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if coord_type == 1 && x0 < 0.0 {
+    return Err(
+      InvalidNearField(line, mnem + " spherical radius r0 must be >= 0"),
+    )
+  }
+  Ok({ is_magnetic, coord_type, nx, ny, nz, x0, y0, z0, dx, dy, dz, })
 }
 
 ///|
@@ -1018,7 +1308,11 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
   let comments : Array[String] = []
   let geometry_cards : Array[GeometryCard] = []
   let excitations : Array[ExcitationCard] = []
+  let mut plane_wave : PlaneWaveCard? = None
   let loads : Array[LoadCard] = []
+  let networks : Array[NetworkCard] = []
+  let transmission_lines : Array[TransmissionLineCard] = []
+  let near_fields : Array[NearFieldCard] = []
   let mut ge_flag : GroundEndFlag = FreeSpace
   let mut saw_ge = false
   let mut saw_en = false
@@ -1193,9 +1487,13 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
         saw_ge = true
       } else if mnem == "EX" ||
         mnem == "LD" ||
+        mnem == "NT" ||
+        mnem == "TL" ||
         mnem == "GN" ||
         mnem == "FR" ||
         mnem == "RP" ||
+        mnem == "NE" ||
+        mnem == "NH" ||
         mnem == "EN" ||
         mnem == "XQ" {
         return Err(
@@ -1211,12 +1509,45 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
       let fields = tokenize_fields(rest)
       if mnem == "EX" {
         match parse_ex(line_no, fields) {
-          Ok(card) => excitations.push(card)
+          Ok(Voltage(card)) =>
+            match plane_wave {
+              Some(_) =>
+                return Err(
+                  InvalidExcitation(
+                    line_no, "cannot mix EX 0 voltage sources with EX 1 incident plane wave in the same deck",
+                  ),
+                )
+              None => excitations.push(card)
+            }
+          Ok(PlaneWave(pw)) => {
+            if excitations.length() > 0 {
+              return Err(
+                InvalidExcitation(
+                  line_no, "cannot mix EX 1 incident plane wave with EX 0 voltage sources in the same deck",
+                ),
+              )
+            }
+            plane_wave = Some(pw)
+          }
           Err(e) => return Err(e)
         }
       } else if mnem == "LD" {
         match parse_ld(line_no, fields) {
           Ok(card) => loads.push(card)
+          Err(e) => return Err(e)
+        }
+      } else if mnem == "NT" {
+        match parse_nt(line_no, fields) {
+          Ok(ClearNetworks) => {
+            networks.clear()
+            transmission_lines.clear()
+          }
+          Ok(Network(card)) => networks.push(card)
+          Err(e) => return Err(e)
+        }
+      } else if mnem == "TL" {
+        match parse_tl(line_no, fields) {
+          Ok(card) => transmission_lines.push(card)
           Err(e) => return Err(e)
         }
       } else if mnem == "GN" {
@@ -1235,6 +1566,16 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
       } else if mnem == "RP" {
         match parse_rp(line_no, fields) {
           Ok(pc) => pattern = Some(pc)
+          Err(e) => return Err(e)
+        }
+      } else if mnem == "NE" {
+        match parse_near_field(line_no, "NE", false, fields) {
+          Ok(nf) => near_fields.push(nf)
+          Err(e) => return Err(e)
+        }
+      } else if mnem == "NH" {
+        match parse_near_field(line_no, "NH", true, fields) {
+          Ok(nf) => near_fields.push(nf)
           Err(e) => return Err(e)
         }
       } else if mnem == "XQ" {
@@ -1319,10 +1660,14 @@ pub fn parse_nec(text : String) -> Result[NecDeck, NecError] {
     geometry_cards,
     ge_flag,
     excitations,
+    plane_wave,
     loads,
+    networks,
+    transmission_lines,
     ground,
     frequency: freq_card,
     pattern,
+    near_fields,
   })
 }
 

@@ -103,6 +103,28 @@ fn main {
       return
     }
   }
+  let lpda_deck = @nec2.fixture_lpda_3el_tl()
+  let lpda_sol = match @nec2.solve_nec_at_freq(lpda_deck, 299.792458) {
+    Ok(s) => s
+    Err(e) => {
+      println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
+      return
+    }
+  }
+  let lpda_nf = match @nec2.compute_near_field(lpda_deck, 299.792458) {
+    Ok(nf) => nf
+    Err(e) => {
+      println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
+      return
+    }
+  }
+  let dip_rcs = match @nec2.solve_plane_wave_rcs(dip_deck, 299.792458) {
+    Ok(r) => r
+    Err(e) => {
+      println("{\"ok\":false,\"error\":\"" + e.message() + "\"}")
+      return
+    }
+  }
 
   let yagi_center = yagi_sim.solutions[yagi_sim.solutions.length() / 2]
   let tp_mid = two_port.points[two_port.points.length() / 2]
@@ -147,6 +169,14 @@ fn main {
     "three_port_recip_err": ToJson::to_json(multi_port.max_z_reciprocity_err),
     "three_port_passive": ToJson::to_json(multi_port.is_passive),
     "synth_v_count": ToJson::to_json(synth_v.length()),
+    "lpda_directivity_dbi": ToJson::to_json(
+      lpda_sol.pattern.max_directivity_dbi,
+    ),
+    "lpda_poynting_err": ToJson::to_json(lpda_sol.poynting_rel_error),
+    "lpda_nf_count": ToJson::to_json(lpda_nf.samples.length()),
+    "lpda_nf_max_e": ToJson::to_json(lpda_nf.max_e_v_per_m),
+    "dipole_rcs_lambda2": ToJson::to_json(dip_rcs.monostatic_rcs_over_lambda2),
+    "dipole_optical_err": ToJson::to_json(dip_rcs.optical_theorem_rel_err),
     "s1p_len": ToJson::to_json(s1p.length()),
     "s2p_len": ToJson::to_json(s2p.length()),
     "s3p_len": ToJson::to_json(s3p.length()),

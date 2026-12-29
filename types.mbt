@@ -79,6 +79,10 @@ pub(all) enum NecError {
   InvalidFrequency(Int32, String)
   /// Invalid `RP` radiation pattern card (`line, detail`).
   InvalidPattern(Int32, String)
+  /// Invalid `NT` admittance network or `TL` transmission line card (`line, detail`).
+  InvalidNetwork(Int32, String)
+  /// Invalid `NE` / `NH` near-field request card (`line, detail`).
+  InvalidNearField(Int32, String)
   /// Expanded mesh contains zero wire segments.
   NoWireSegments
   /// Deck contains no `EX` excitation source.
@@ -134,6 +138,10 @@ pub fn NecError::message(self : NecError) -> String {
       "Line " + line.to_string() + ": frequency error: " + msg
     InvalidPattern(line, msg) =>
       "Line " + line.to_string() + ": radiation pattern error: " + msg
+    InvalidNetwork(line, msg) =>
+      "Line " + line.to_string() + ": network/transmission-line error: " + msg
+    InvalidNearField(line, msg) =>
+      "Line " + line.to_string() + ": near-field error: " + msg
     NoWireSegments => "Expanded geometry contains zero wire segments"
     NoExcitation => "NEC-2 deck defines no excitation (EX) source"
     SingularMatrix(row) =>
@@ -274,13 +282,73 @@ pub fn GroundEndFlag::code(self : GroundEndFlag) -> Int32 {
 }
 
 ///|
-/// Applied E-field voltage excitation card (`EX 0`).
+/// Excitation card (`EX 0` applied E-field voltage source or `EX 1` linearly polarized incident plane wave).
 #derive(Debug, Eq, ToJson)
 pub(all) struct ExcitationCard {
   tag : Int32
   segment : Int32
   voltage_re : Double
   voltage_im : Double
+}
+
+///|
+/// Linearly polarized incident plane-wave excitation (`EX 1`).
+#derive(Debug, Eq, ToJson)
+pub(all) struct PlaneWaveCard {
+  theta_deg : Double
+  phi_deg : Double
+  eta_deg : Double
+}
+
+///|
+/// Non-radiating two-port admittance network card (`NT`).
+#derive(Debug, Eq, ToJson)
+pub(all) struct NetworkCard {
+  tag1 : Int32
+  seg1 : Int32
+  tag2 : Int32
+  seg2 : Int32
+  y11_re : Double
+  y11_im : Double
+  y12_re : Double
+  y12_im : Double
+  y22_re : Double
+  y22_im : Double
+}
+
+///|
+/// Two-port lossless transmission-line card (`TL`).
+/// Negative `z0_ohm` signals a 180-degree crossed/phase-reversed line per NEC-2 spec.
+/// Non-positive `length_m` uses the straight-line Euclidean distance between connected ports.
+#derive(Debug, Eq, ToJson)
+pub(all) struct TransmissionLineCard {
+  tag1 : Int32
+  seg1 : Int32
+  tag2 : Int32
+  seg2 : Int32
+  z0_ohm : Double
+  length_m : Double
+  y1_re : Double
+  y1_im : Double
+  y2_re : Double
+  y2_im : Double
+}
+
+///|
+/// Near-field grid request card (`NE` electric or `NH` magnetic, rectangular `coord_type = 0` or spherical `1`).
+#derive(Debug, Eq, ToJson)
+pub(all) struct NearFieldCard {
+  is_magnetic : Bool
+  coord_type : Int32
+  nx : Int32
+  ny : Int32
+  nz : Int32
+  x0 : Double
+  y0 : Double
+  z0 : Double
+  dx : Double
+  dy : Double
+  dz : Double
 }
 
 ///|
@@ -381,10 +449,14 @@ pub(all) struct NecDeck {
   geometry_cards : Array[GeometryCard]
   ge_flag : GroundEndFlag
   excitations : Array[ExcitationCard]
+  plane_wave : PlaneWaveCard?
   loads : Array[LoadCard]
+  networks : Array[NetworkCard]
+  transmission_lines : Array[TransmissionLineCard]
   ground : GroundKind
   frequency : FrequencyCard
   pattern : PatternCard?
+  near_fields : Array[NearFieldCard]
 }
 
 ///|
@@ -532,6 +604,7 @@ pub(all) struct FrequencySolution {
   p_in_w : Double
   p_rad_w : Double
   p_loss_w : Double
+  network_loss_w : Double
   radiation_efficiency : Double
   poynting_rel_error : Double
   linear_residual_rel : Double
@@ -688,4 +761,57 @@ pub(all) struct MultiPortNetworkResult {
   max_z_reciprocity_err : Double
   max_s_reciprocity_err : Double
   is_passive : Bool
+}
+
+///|
+/// 3D complex electric and magnetic near-field sample `(E, H)` at one Cartesian observation point.
+#derive(Debug, Eq, ToJson)
+pub(all) struct NearFieldSample {
+  position : Vec3
+  ex : Complex
+  ey : Complex
+  ez : Complex
+  hx : Complex
+  hy : Complex
+  hz : Complex
+  e_mag_v_per_m : Double
+  h_mag_a_per_m : Double
+  poynting_vec : Vec3
+  poynting_mag_w_per_m2 : Double
+}
+
+///|
+/// Complete 3D near-field evaluation result for a `NecDeck` at one frequency.
+#derive(Debug, Eq, ToJson)
+pub(all) struct NearFieldResult {
+  deck_title : String
+  freq_mhz : Double
+  wavelength_m : Double
+  pec_ground : Bool
+  samples : Array[NearFieldSample]
+  max_e_v_per_m : Double
+  max_h_a_per_m : Double
+  max_power_density_w_per_m2 : Double
+}
+
+///|
+/// Plane-wave electromagnetic scattering and Radar Cross Section (RCS) result (`EX 1`).
+#derive(Debug, Eq, ToJson)
+pub(all) struct PlaneWaveRcsResult {
+  deck_title : String
+  canonical_sha256_hex : String
+  freq_mhz : Double
+  wavelength_m : Double
+  theta_inc_deg : Double
+  phi_inc_deg : Double
+  eta_deg : Double
+  monostatic_rcs_m2 : Double
+  monostatic_rcs_dbsm : Double
+  monostatic_rcs_over_lambda2 : Double
+  forward_rcs_m2 : Double
+  total_scattering_cross_section_m2 : Double
+  extinction_cross_section_m2 : Double
+  optical_theorem_rel_err : Double
+  linear_residual_rel : Double
+  max_induced_current_a : Double
 }
