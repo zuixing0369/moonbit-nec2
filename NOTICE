@@ -8,9 +8,11 @@ All MoonBit source code, NEC-2 `.nec` card deck parser and serializer, 3D wire
 geometry expander (GW/GC/GA/GH/GM/GR/GX/GS/GE), complex linear algebra and partial-pivoting
 LU solver, 3D thin-wire Galerkin Mixed-Potential Electric Field Integral Equation
 (MPIE) Method-of-Moments kernel, PEC ground image engine, Kelvin/Bessel wire
-skin-effect surface impedance model, far-field radiation pattern integrator,
-general N-port [Y]/[Z]/[S] network solver, Poynting power conservation auditor,
-Touchstone `.s1p`/`.s2p`/`.sNp` exporter, SHA-256 digester,
+skin-effect surface impedance model, coupled two-port NT/TL network solver,
+3D near electric & magnetic field evaluator (NE/NH), linearly polarized
+incident plane-wave scattering & RCS solver (EX 1), far-field radiation pattern
+integrator, general N-port [Y]/[Z]/[S] network solver, Poynting power
+conservation auditor, Touchstone `.s1p`/`.s2p`/`.sNp` exporter, SHA-256 digester,
 and Polar Pattern / Smith Chart / VSWR SVG & HTML5 report generators in this
 repository are independent clean-room implementations written in pure MoonBit
 with zero C FFI, zero Fortran/C code reuse, and zero third-party runtime
@@ -20,7 +22,8 @@ Normative Specifications & Public Literature Referenced (Factual Interoperabilit
 1. G. J. Burke and A. J. Poggio, "Numerical Electromagnetics Code (NEC) — Method
    of Moments", Lawrence Livermore National Laboratory Report UCID-18834 (1981),
    U.S. Department of Energy Public-Domain Technical Specification (card deck
-   format conventions: CM, CE, GW, GC, GA, GH, GM, GR, GX, GS, GE, EX, LD, GN, FR, RP, EN).
+   format conventions: CM, CE, GW, GC, GA, GH, GM, GR, GX, GS, GE, EX, LD, NT,
+   TL, GN, FR, NE, NH, RP, XQ, EN).
 2. R. F. Harrington, "Field Computation by Moment Methods" (1968), and C. A.
    Balanis, "Antenna Theory: Analysis and Design" (thin-wire EFIE/MPIE,
    PEC image theory, dipole/monopole/Yagi-Uda electromagnetic equations).
