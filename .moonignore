@@ -1,6 +1,7 @@
 # Exclude offline verification scripts and build/cache artifacts from published Mooncakes packages
 verification/
 _build/
+target/
 .mooncakes/
 ci-evidence/
 *.zip

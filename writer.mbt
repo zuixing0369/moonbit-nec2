@@ -391,7 +391,7 @@ pub fn export_touchstone_s1p(
   let z0c = c_new(z0, 0.0)
   let sb = StringBuilder(capacity=512)
   sb.write_string(
-    "! Touchstone 1.0 S1P exported by moonbit-nec2 (zuixing0369/nec2@0.3.1)\n",
+    "! Touchstone 1.0 S1P exported by moonbit-nec2 (zuixing0369/nec2@0.3.2)\n",
   )
   sb.write_string("! Antenna: ")
   sb.write_string(sim.deck_title)
@@ -422,7 +422,7 @@ pub fn export_touchstone_s1p(
 pub fn export_touchstone_s2p(net : TwoPortNetworkResult) -> String {
   let sb = StringBuilder(capacity=768)
   sb.write_string(
-    "! Touchstone 1.0 S2P exported by moonbit-nec2 (zuixing0369/nec2@0.3.1)\n",
+    "! Touchstone 1.0 S2P exported by moonbit-nec2 (zuixing0369/nec2@0.3.2)\n",
   )
   sb.write_string("! Antenna: ")
   sb.write_string(net.deck_title)
@@ -476,7 +476,7 @@ pub fn export_touchstone_snp(net : MultiPortNetworkResult) -> String {
   let sb = StringBuilder(capacity=1024)
   sb.write_string("! Touchstone 1.0 S")
   sb.write_string(m.to_string())
-  sb.write_string("P exported by moonbit-nec2 (zuixing0369/nec2@0.3.1)\n")
+  sb.write_string("P exported by moonbit-nec2 (zuixing0369/nec2@0.3.2)\n")
   sb.write_string("! Antenna: ")
   sb.write_string(net.deck_title)
   sb.write_char('\n')

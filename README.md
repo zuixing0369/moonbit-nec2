@@ -1,4 +1,4 @@
-# `moonbit-nec2` (`zuixing0369/nec2@0.3.1`)
+# `moonbit-nec2` (`zuixing0369/nec2@0.3.2`)
 
 Clean-room pure MoonBit 1.0 **NEC-2 Wire Antenna Method-of-Moments (MoM) Electromagnetic Solver, Complete Thin-Wire `.nec` Card Deck Codec (`GW`+`GC`/`GA`/`GH`/`GM`/`GR`/`GX`/`GS`/`GE`/`LD`/`NT`/`TL`/`NE`/`NH`/`EX 0/1`/`GN`/`FR`/`RP`), General $N$-Port Mutual Impedance / Touchstone `.s1p`/`.s2p`/`.sNp` Engine, 3D Near-Field & Plane-Wave RCS Solver, Poynting Auditor, and Polar/Smith/VSWR SVG & HTML5 Visualizer**.
 
@@ -41,7 +41,7 @@ Clean-room pure MoonBit 1.0 **NEC-2 Wire Antenna Method-of-Moments (MoM) Electro
 | `fixtures.mbt` & `examples/*.nec` | 10 original classic `.nec` benchmarks (`dipole_halfwave`, `monopole_pec`, `yagi_3el`, `dipole_loaded_copper`, `dipole_scaled_cm`, `dipole_scaled_inches`, `phased_array_2el`, `ground_plane_4radial`, `phased_array_3el`, `lpda_3el_tl`) | Covers dipole, PEC monopole, 45-seg Yagi, lossy copper, `GS` unit twins, `GR` 4-radial ground-plane, 2/3-port arrays, and crossed-`TL` LPDA with `NE` probes |
 | `cmd/*` | 4 runnable MoonBit executables (`cmd/main`, `cmd/audit_suite`, `cmd/render_charts`, `cmd/render_report`) | Executable across `js`, `wasm-gc`, and `native` |
 | `js/` & `tools/nec2.cjs` | Foreign-library CJS exports (`js/api.mbt`, text + raw `Bytes`) + 15-subcommand production Node.js CLI (`tools/nec2.cjs`, schema `moonbit.nec2.v1`) | Native pure-MoonBit UTF-8/UTF-16 LE/BE BOM decoding, 16 MiB guard, `--stdin`/`-`, `--out --exclusive` atomic hard-link publish, exit codes `0/2/3` |
-| `examples/public_consumer/` | Standalone external MoonBit module importing `zuixing0369/nec2@0.3.1` | Verified identical on `js`, `wasm-gc`, and `native` via `tools/ci-public-consumer.py` |
+| `examples/public_consumer/` | Standalone external MoonBit module importing `zuixing0369/nec2@0.3.2` | Verified identical on `js`, `wasm-gc`, and `native` via `tools/ci-public-consumer.py` |
 
 ---
 
@@ -77,10 +77,13 @@ moon add zuixing0369/nec2@0.3.1
 moon fmt --check
 moon check --target all --deny-warn
 
-# 79 tests (71 unit/white-box/adversarial + 8 README.mbt.md mbt check doc-tests) on all 3 targets
+# 79 tests (71 unit/white-box/adversarial + 8 README.mbt.md mbt check doc-tests) on all 3 targets (debug + --release)
 moon test --target js --deny-warn
 moon test --target wasm-gc --deny-warn
 moon test --target native --deny-warn
+moon test --target js --release --deny-warn
+moon test --target wasm-gc --release --deny-warn
+moon test --target native --release --deny-warn
 
 # Runnable demos across backends
 moon run cmd/main --target wasm-gc
@@ -169,8 +172,8 @@ Measured end-to-end wall-clock runtime of `cmd/audit_suite` across all **10 mult
   - GitHub repository: [https://github.com/zuixing0369/moonbit-nec2](https://github.com/zuixing0369/moonbit-nec2)
   - Green GitHub Actions CI (`moonc v1.0.0-rc3`, 3 backends + 79 tests + 50 CLI contracts + 10-mutant package gate + 10-fixture SciPy & Carter EM oracle): [Run `52667918229`](https://github.com/zuixing0369/moonbit-nec2/actions/runs/52667918229)
 - **CI & Verification Scripts**:
-  - `python tools/check-moonc-version.py` — enforces `moonc >= 1.0.0-rc1`
-  - `python tools/ci-package.py` — validates real `moon package --list` archive (`zuixing0369-nec2-0.3.1.zip`, excluding `verification/` via `.moonignore`), OSI Apache-2.0 `LICENSE` SHA-256, all 10 `.nec` fixtures, and rejects **10/10** adversarial mutants
+  - `python tools/check-moonc-version.py` — enforces `moonc >= 1.0.0-rc3`
+  - `python tools/ci-package.py` — validates real `moon package --list` archive (`zuixing0369-nec2-0.3.2.zip`, excluding `verification/` via `.moonignore`), OSI Apache-2.0 `LICENSE` SHA-256, all 10 `.nec` fixtures, and rejects **10/10** adversarial mutants
   - `python tools/ci-consumers.py` — **50/50** real subprocess contract tests against `tools/nec2.cjs`
   - `python tools/ci-public-consumer.py` — standalone external consumer verified identical on `js`, `wasm-gc`, and `native`
   - `python verification/verify_oracle.py` — independent Python 3 + NumPy/SciPy + Carter/Balanis analytical EM oracle & 3-backend parity across all 10 fixtures + 3D near-field + `EX 1` RCS

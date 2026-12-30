@@ -1,7 +1,7 @@
 # `moonbit-nec2` 项目申报书
 
 ## 基本信息
-- 项目名称：`moonbit-nec2`（模块名 `zuixing0369/nec2`，版本 `0.3.1`）— 纯 MoonBit 1.0 NEC-2 三维细线矩量法（MoM）天线电磁求解与射频网络库
+- 项目名称：`moonbit-nec2`（模块名 `zuixing0369/nec2`，版本 `0.3.2`）— 纯 MoonBit 1.0 NEC-2 三维细线矩量法（MoM）天线电磁求解与射频网络库
 - 参赛者：醉星（GitHub / `mooncakes.io`：`zuixing0369`）
 - 联系方式：`2306197523@qq.com`
 - GitHub 仓库链接：https://github.com/zuixing0369/moonbit-nec2（已含 20+ 次按阶段拆分的有效提交，GitHub Actions CI 全绿：Run `52667918229`）
@@ -29,7 +29,7 @@
 - **远场、三维近场与平面波 RCS（`pattern.mbt`、`mom.mbt`）**：提供 24×36 高斯-勒让德球面 $P_{\text{rad}}$、主平面采样 `sample_principal_plane_cut`、三维近场 `compute_near_field`（精确满足 PEC 界面 $E_x=E_y=H_z=0$ 及近场闭合球面通量 $= P_{\text{rad}}$）与平面波散射 `solve_plane_wave_rcs`（自动校验广义光学定理 $\sigma_{\text{ext}}=\sigma_{\text{scat}}+\sigma_{\text{abs}}$）。
 - **通用 $N$ 端口网络与 Touchstone 桥接**：提供 `solve_two_port_network`、`solve_multi_port_network`、`synthesize_array_voltages` 及 `export_touchstone_s1p` / `s2p` / `snp`。
 - **防幻觉审计、回归比较与离线可视化（`audit.mbt`、`viz.mbt`、`sha256.mbt`）**：`audit_nec` / `audit_simulation` 独立重算馈点功率、段损耗与网络损耗总和并检验 8 项物理/数值门禁；`diff_nec` 执行设计回归；`render_*_svg` 与 `render_report_html` 生成离线图表与数据手册。
-- **可复现验证与三后端基准**：`js` / `wasm-gc` / `native` 三后端全部通过 `--deny-warn`、**79 项测试**（含 `README.mbt.md` 8 项 `mbt check`）、**50 项** `tools/nec2.cjs` CLI 契约、10 变异体打包门禁（含 `.moonignore` 隔离 `verification/` 校验）及独立消费端（`examples/public_consumer`）；10 份原创算例经独立 Python/SciPy + Carter/Balanis 电磁对照（`verification/verify_oracle.py`），最大阻抗相对误差 **`3.12e-14`**，近场误差 **`5.40e-15`**，RCS 误差 **`2.91e-15`**（详细数据与耗时见 `VALIDATION.md` 与 `SOURCES.md`）。
+- **可复现验证与三后端基准**：强制 `moonc >= 1.0.0-rc3`，在 `js` / `wasm-gc` / `native` 三后端全部通过 `--deny-warn`、**79 项 debug 与 `--release` 测试**（含 `README.mbt.md` 8 项 `mbt check`）、**50 项** `tools/nec2.cjs` CLI 契约、10 变异体打包门禁（含 `.moonignore` 隔离 `verification/` 校验）及独立消费端（`examples/public_consumer`）；10 份原创算例经独立 Python/SciPy + Carter/Balanis 电磁对照（`verification/verify_oracle.py`），最大阻抗相对误差 **`3.12e-14`**，近场误差 **`5.40e-15`**，RCS 误差 **`2.91e-15`**（详细数据与耗时见 `VALIDATION.md` 与 `SOURCES.md`）。
 - **规范外非目标边界**：有耗半空间索末菲地（`GN 0`/`GN 2`）、有限径向地网（`GN 1 <NRADL!=0>`）、三维面片（`SP`/`SM`）、椭圆极化平面波（`EX 2..5`）与交互式桌面 OpenGL CAD 不在细线 PEC 核心范围，解析器均显式报错拒绝而非静默忽略。
 
 ## 原创与参考说明

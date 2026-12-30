@@ -1,6 +1,6 @@
 # Provenance & Licensing Audit (`SOURCES.md`)
 
-Every file, normative electromagnetic formula, and test fixture in `moonbit-nec2` (`zuixing0369/nec2@0.3.1`) is classified under a strict 3-tier legal provenance model. No GPL/LGPL source code (such as `nec2c` or `4nec2`), no Fortran NEC-2 source lines, and no third-party proprietary `.nec` decks are copied or bundled.
+Every file, normative electromagnetic formula, and test fixture in `moonbit-nec2` (`zuixing0369/nec2@0.3.2`) is classified under a strict 3-tier legal provenance model. No GPL/LGPL source code (such as `nec2c` or `4nec2`), no Fortran NEC-2 source lines, and no third-party proprietary `.nec` decks are copied or bundled.
 
 ## 3-Tier Provenance Table
 

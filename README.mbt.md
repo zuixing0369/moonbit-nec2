@@ -1,6 +1,46 @@
-# MoonBit NEC-2 Executable Public API Guide (`README.mbt.md`)
+# `moonbit-nec2` (`zuixing0369/nec2`) — Executable Public API Guide
 
-All code examples below are executable MoonBit documentation tests (`mbt check`) compiled and verified automatically by `moon test` across JavaScript (`js`), WebAssembly GC (`wasm-gc`), and Native (`native`).
+Clean-room pure MoonBit 1.0 (**`moonc >= 1.0.0-rc3`**) **NEC-2 Wire Antenna Method-of-Moments (MoM) Electromagnetic Solver, `.nec` Codec, Coupled `NT`/`TL` Network Engine, 3D Near-Field (`NE`/`NH`), Plane-Wave RCS (`EX 1`), General $N$-Port `[Y]`/`[Z]`/`[S]` & Touchstone Exporter, Poynting Auditor, and SVG/HTML5 Visualizer**.
+
+- **Mooncakes Package**: [https://mooncakes.io/docs/zuixing0369/nec2](https://mooncakes.io/docs/zuixing0369/nec2)
+- **GitHub Repository**: [https://github.com/zuixing0369/moonbit-nec2](https://github.com/zuixing0369/moonbit-nec2)
+- **License**: Verbatim OSI Apache-2.0 (`LICENSE` + `NOTICE` + `SOURCES.md`, zero third-party runtime dependencies)
+
+## Installation & Quick Reproduction
+
+```bash
+moon add zuixing0369/nec2
+```
+
+```bash
+# Verify across JS, Wasm-GC, and Native (debug + release)
+moon test --target js --deny-warn
+moon test --target wasm-gc --deny-warn
+moon test --target native --deny-warn
+moon test --target js --release --deny-warn
+moon test --target wasm-gc --release --deny-warn
+moon test --target native --release --deny-warn
+
+# Runnable demos & 15-subcommand Node.js CLI
+moon run cmd/main --target wasm-gc
+moon build --target js --release --deny-warn
+node tools/nec2.cjs solve --freq 299.792458 examples/dipole_halfwave.nec
+node tools/nec2.cjs audit examples/lpda_3el_tl.nec
+node tools/nec2.cjs rcs --freq 298.34 examples/dipole_halfwave.nec
+```
+
+## Feature Matrix
+
+| Capability | NEC-2 Cards / Scope | Key Public APIs |
+|---|---|---|
+| Fail-Closed `.nec` Codec & 3D Mesh | `CM`/`CE`, `GW`+`GC`, `GA`, `GH`, `GM`, `GR`, `GX`, `GS`, `GE -1/0/1`, `GN -1/1`, `FR 0/1`, `RP 0`, `XQ 0`, `EN`; UTF-8 / UTF-16 LE & BE BOM | `parse_nec`, `parse_nec_bytes`, `serialize_nec`, `build_wire_mesh` |
+| 3D Thin-Wire Galerkin MPIE & Loads | All 7 `LD -1..5` (RLC lumped/distributed, fixed $Z$, Bessel skin effect), PEC ground images, $K$-way KCL junctions | `solve_nec_at_freq`, `simulate_nec`, `wire_surface_impedance_per_m` |
+| Coupled Two-Port Networks & TLs | `NT` reciprocal admittance networks (`NT 0 -1` clear), `TL` straight & crossed (`Z0 < 0`) lines with shunt terminations | `solve_nec_at_freq`, `simulate_nec` (`network_loss_w`) |
+| 3D Near Fields & Plane-Wave RCS | `NE`/`NH` rectangular & NEC-2 spherical `(E, H, S)`; `EX 1` monostatic/forward RCS & Optical Theorem | `expand_near_field_points`, `compute_near_field`, `solve_plane_wave_rcs` |
+| General $N$-Port `[Y]`/`[Z]`/`[S]` & Bridge | Coupled 2-port & arbitrary $N$-port arrays, mutual-coupling voltage synthesis, Touchstone 1.0 `.s1p`/`.s2p`/`.sNp` | `solve_two_port_network`, `solve_multi_port_network`, `synthesize_array_voltages`, `export_touchstone_s1p`/`s2p`/`snp` |
+| Anti-Illusion Audit & Offline Visuals | 8-check Poynting conservation & tamper detection, snapshot `diff`, Polar/Smith/VSWR SVGs & HTML5 datasheet | `audit_nec`, `audit_simulation`, `diff_nec`, `render_*_svg`, `render_report_html` |
+
+All 8 code examples below are executable MoonBit documentation tests (`mbt check`) compiled and verified automatically by `moon test` across JavaScript (`js`), WebAssembly GC (`wasm-gc`), and Native (`native`).
 
 ## 1. Parse, Serialize, and Solve a Resonant Half-Wave Dipole
 
