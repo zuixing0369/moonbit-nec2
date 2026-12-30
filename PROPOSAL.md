@@ -4,8 +4,8 @@
 - 项目名称：`moonbit-nec2`（模块名 `zuixing0369/nec2`，版本 `0.3.2`）— 纯 MoonBit 1.0 NEC-2 三维细线矩量法（MoM）天线电磁求解与射频网络库
 - 参赛者：醉星（GitHub / `mooncakes.io`：`zuixing0369`）
 - 联系方式：`2306197523@qq.com`
-- GitHub 仓库链接：https://github.com/zuixing0369/moonbit-nec2（已含 20+ 次按阶段拆分的有效提交，GitHub Actions CI 全绿：Run `52667918229`）
-- Mooncakes 包页面：https://mooncakes.io/docs/zuixing0369/nec2（最新版本 `zuixing0369/nec2@0.3.1` 已实发上线 `HTTP 200`，支持 `moon add zuixing0369/nec2@0.3.1`）
+- GitHub 仓库链接：https://github.com/zuixing0369/moonbit-nec2（已含 22+ 次按阶段拆分的有效提交，GitHub Actions CI 全绿：Run `52773545823`）
+- Mooncakes 包页面：https://mooncakes.io/docs/zuixing0369/nec2（最新版本 `zuixing0369/nec2@0.3.2` 已实发上线 `HTTP 200`，支持 `moon add zuixing0369/nec2@0.3.2`）
 - 项目方向：MoonBit 科学计算基础库 / 射频与电磁仿真基础设施
 - 是否为移植项目：否（基于公开 NEC-2 规范 LLNL UCID-18834 与电磁场积分方程的纯 MoonBit 洁净室原创实现）
 

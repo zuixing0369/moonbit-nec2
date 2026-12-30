@@ -9,7 +9,7 @@ Clean-room pure MoonBit 1.0 (**`moonc >= 1.0.0-rc3`**) **NEC-2 Wire Antenna Meth
 ## Installation & Quick Reproduction
 
 ```bash
-moon add zuixing0369/nec2
+moon add zuixing0369/nec2@0.3.2
 ```
 
 ```bash

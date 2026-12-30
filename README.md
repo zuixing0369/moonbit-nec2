@@ -7,7 +7,7 @@ Clean-room pure MoonBit 1.0 **NEC-2 Wire Antenna Method-of-Moments (MoM) Electro
 - **3-Backend Parity**: verified identical (`max drift = 4.25e-13`) across JavaScript (`js`), WebAssembly GC (`wasm-gc`), and Native (`native`) with **79/79** passing tests (71 unit/white-box/adversarial + 8 executable `README.mbt.md` doc-tests) and **50/50** CLI subprocess contracts.
 - **Independent SciPy & Carter/Balanis Analytical EM Oracle Verified**: all 10 antenna benchmarks (incl. crossed-`TL` 3-element LPDA) + 2/3-port `[Z]`/`[S]` + 3D near-field `(E, H, S)` + `EX 1` plane-wave RCS & Optical Theorem verified to **`3.12e-14`** max impedance error, **`5.40e-15`** near-field error, and **`2.91e-15`** RCS error against an independent Python 3 + NumPy/SciPy reference solver.
 
-> **Live Publication & CI Status**: Published live on `mooncakes.io` as **`zuixing0369/nec2@0.3.1`** ([https://mooncakes.io/docs/zuixing0369/nec2](https://mooncakes.io/docs/zuixing0369/nec2), `HTTP 200` verified, installable via `moon add zuixing0369/nec2@0.3.1`) from [https://github.com/zuixing0369/moonbit-nec2](https://github.com/zuixing0369/moonbit-nec2), with full-matrix green GitHub Actions CI ([Run `52667918229`](https://github.com/zuixing0369/moonbit-nec2/actions/runs/52667918229) on `moonc v1.0.0-rc3`).
+> **Live Publication & CI Status**: Published live on `mooncakes.io` as **`zuixing0369/nec2@0.3.2`** ([https://mooncakes.io/docs/zuixing0369/nec2](https://mooncakes.io/docs/zuixing0369/nec2), `HTTP 200` verified, installable via `moon add zuixing0369/nec2@0.3.2`) from [https://github.com/zuixing0369/moonbit-nec2](https://github.com/zuixing0369/moonbit-nec2), with full-matrix green GitHub Actions CI ([Run `52773545823`](https://github.com/zuixing0369/moonbit-nec2/actions/runs/52773545823) on `moonc >= 1.0.0-rc3`, 3-backend debug + `--release` tests).
 
 ---
 
@@ -68,7 +68,7 @@ Clean-room pure MoonBit 1.0 **NEC-2 Wire Antenna Method-of-Moments (MoM) Electro
 ### Install from `mooncakes.io`
 
 ```bash
-moon add zuixing0369/nec2@0.3.1
+moon add zuixing0369/nec2@0.3.2
 ```
 
 ### Build, Test, and Run Built-In Executables
@@ -168,9 +168,9 @@ Measured end-to-end wall-clock runtime of `cmd/audit_suite` across all **10 mult
 ## Verification, Packaging & Provenance
 
 - **Live Registry & Remote CI Evidence**:
-  - Mooncakes.io package page (`HTTP 200` verified): [https://mooncakes.io/docs/zuixing0369/nec2](https://mooncakes.io/docs/zuixing0369/nec2) (`moon add zuixing0369/nec2@0.3.1`)
+  - Mooncakes.io package page (`HTTP 200` verified): [https://mooncakes.io/docs/zuixing0369/nec2](https://mooncakes.io/docs/zuixing0369/nec2) (`moon add zuixing0369/nec2@0.3.2`)
   - GitHub repository: [https://github.com/zuixing0369/moonbit-nec2](https://github.com/zuixing0369/moonbit-nec2)
-  - Green GitHub Actions CI (`moonc v1.0.0-rc3`, 3 backends + 79 tests + 50 CLI contracts + 10-mutant package gate + 10-fixture SciPy & Carter EM oracle): [Run `52667918229`](https://github.com/zuixing0369/moonbit-nec2/actions/runs/52667918229)
+  - Green GitHub Actions CI (`moonc >= 1.0.0-rc3`, 3-backend debug + `--release` 79 tests + 50 CLI contracts + 10-mutant package gate + 10-fixture SciPy & Carter EM oracle): [Run `52773545823`](https://github.com/zuixing0369/moonbit-nec2/actions/runs/52773545823)
 - **CI & Verification Scripts**:
   - `python tools/check-moonc-version.py` — enforces `moonc >= 1.0.0-rc3`
   - `python tools/ci-package.py` — validates real `moon package --list` archive (`zuixing0369-nec2-0.3.2.zip`, excluding `verification/` via `.moonignore`), OSI Apache-2.0 `LICENSE` SHA-256, all 10 `.nec` fixtures, and rejects **10/10** adversarial mutants
