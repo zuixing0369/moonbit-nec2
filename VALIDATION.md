@@ -1,6 +1,6 @@
 # Validation & Numerical Verification Report (`VALIDATION.md`)
 
-All checks below were executed on **`moonc v1.0.0-rc3+59b6157b9`** (`moon 0.1.20261218`), Node.js `v24.18.0`, and Python `3.13.9` with NumPy & SciPy for **`zuixing0369/nec2@0.3.0`**.
+All checks below were executed on **`moonc v1.0.0-rc3+59b6157b9`** (`moon 0.1.20261218`), Node.js `v24.18.0`, and Python `3.13.9` with NumPy & SciPy for **`zuixing0369/nec2@0.3.1`**.
 
 ---
 
@@ -15,8 +15,8 @@ All checks below were executed on **`moonc v1.0.0-rc3+59b6157b9`** (`moon 0.1.20
 | `moon test --target {js,wasm-gc,native} --deny-warn` | 71 unit/white-box/adversarial tests + 8 `README.mbt.md` `mbt check` doc-tests | **79/79 PASS** on all 3 backends |
 | `moon build --target {js,wasm-gc,native} --release --deny-warn` | Release build for library, 4 `cmd/*` binaries, and `js/` CJS export | **PASS** (0 warnings) |
 | `python tools/ci-consumers.py` | Real subprocess contract tests for `tools/nec2.cjs` (all 15 subcommands incl. `near-field`, `rcs`, `two-port`, `s2p`, `multi-port`, `snp`, pure-MoonBit UTF-16 LE/BE BOM parity, 16 MiB guard, `--stdin`/`-`, `--out --exclusive`, exit codes `0/2/3`) | **50/50 PASS** |
-| `python tools/ci-public-consumer.py` | Standalone `examples/public_consumer` importing `zuixing0369/nec2@0.3.0` inside isolated `moon work` workspace on `js`, `wasm-gc`, `native` (incl. UTF-16 LE BOM `parse_nec_bytes`, `GR` 4-radial ground-plane, 2-port & 3-port `[Z]`/`[S]`, `synthesize_array_voltages`, `TL` LPDA, `NE` near-field, `EX 1` RCS, `.s1p`/`.s2p`/`.s3p`, SVGs & HTML) | **PASS** (identical across all 3 backends) |
-| `moon package --list && python tools/ci-package.py` | Real Mooncakes archive integrity (`zuixing0369-nec2-0.3.0.zip`, incl. `PROPOSAL.md`, `tools/bench_perf.py`, all 10 `.nec` fixtures) + verbatim OSI Apache-2.0 SHA-256 + 9 adversarial mutant rejections | **PASS (9/9 mutants rejected)** |
+| `python tools/ci-public-consumer.py` | Standalone `examples/public_consumer` importing `zuixing0369/nec2@0.3.1` inside isolated `moon work` workspace on `js`, `wasm-gc`, `native` (incl. UTF-16 LE BOM `parse_nec_bytes`, `GR` 4-radial ground-plane, 2-port & 3-port `[Z]`/`[S]`, `synthesize_array_voltages`, `TL` LPDA, `NE` near-field, `EX 1` RCS, `.s1p`/`.s2p`/`.s3p`, SVGs & HTML) | **PASS** (identical across all 3 backends) |
+| `moon package --list && python tools/ci-package.py` | Real Mooncakes archive integrity (`zuixing0369-nec2-0.3.1.zip`, incl. `PROPOSAL.md`, `tools/bench_perf.py`, all 10 `.nec` fixtures; excludes `verification/` via `.moonignore`) + verbatim OSI Apache-2.0 SHA-256 + 10 adversarial mutant rejections | **PASS (10/10 mutants rejected)** |
 | `python verification/verify_oracle.py` | Independent Python 3 + NumPy/SciPy (`scipy.linalg.solve`, `scipy.linalg.inv`, `scipy.special.ive`, `scipy.special.sici`, `leggauss(24)`) + Carter/Balanis analytical EM oracle across all 10 fixtures + 2/3-port `[Z]`/`[S]` + 3D near-field `(E, H, S)` + `EX 1` RCS & Optical Theorem + 3-backend parity + LICENSE SHA-256 | **PASS (`max_z_rel = 3.12e-14`, `nf_rel = 5.40e-15`, `rcs_rel = 2.91e-15`)** |
 
 ---

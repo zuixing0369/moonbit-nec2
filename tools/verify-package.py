@@ -60,6 +60,9 @@ FORBIDDEN_DIRECTORIES = {
     "node_modules",
     "__pycache__",
 }
+OFFLINE_ONLY_DIRECTORIES = {
+    "verification",
+}
 FORBIDDEN_FILES = {"credentials.json", ".env", "id_rsa", "id_ed25519"}
 
 
@@ -126,6 +129,8 @@ def verify(archive: pathlib.Path) -> int:
                     fail(f"unsafe entry name {name!r}")
                 if any(part.lower() in FORBIDDEN_DIRECTORIES for part in parts):
                     fail(f"build/cache entry {name!r}")
+                if any(part.lower() in OFFLINE_ONLY_DIRECTORIES for part in parts):
+                    fail(f"offline verification entry {name!r}")
                 if parts[-1].lower() in FORBIDDEN_FILES:
                     fail(f"credential entry {name!r}")
                 if stat.S_ISLNK(info.external_attr >> 16):
@@ -145,8 +150,12 @@ def verify(archive: pathlib.Path) -> int:
                 fail(f"LICENSE sha256 mismatch: {lic_sha}")
 
             notice_text = pkg.read("NOTICE").decode("utf-8", errors="replace")
-            if "Apache License, Version 2.0" not in notice_text or "NEC-2" not in notice_text:
-                fail("NOTICE missing required Apache-2.0 or NEC-2 clean-room notice")
+            if (
+                "Apache License, Version 2.0" not in notice_text
+                or "NEC-2" not in notice_text
+                or "zuixing0369" not in notice_text
+            ):
+                fail("NOTICE missing required Apache-2.0, owner (zuixing0369), or NEC-2 clean-room notice")
 
             expected_sources = local_moonbit_sources()
             archived_sources = {

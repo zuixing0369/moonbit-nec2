@@ -1,5 +1,5 @@
 moonbit-nec2 (zuixing0369/nec2)
-Copyright 2026 MoonBit NEC-2 Maintainers
+Copyright 2026 zuixing0369 (MoonBit NEC-2 Maintainers)
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
@@ -36,4 +36,6 @@ Offline Verification Tooling Notice:
 The offline oracle script in `verification/verify_oracle.py` invokes Python 3
 with NumPy and SciPy (`scipy.linalg`, `scipy.special`) solely during local and
 CI validation. Neither Python, NumPy, nor SciPy is linked, copied, or
-redistributed in the MoonBit library package.
+redistributed in the MoonBit library package, and `verification/` is excluded
+from published Mooncakes archives via `.moonignore` and enforced by
+`tools/verify-package.py`.
